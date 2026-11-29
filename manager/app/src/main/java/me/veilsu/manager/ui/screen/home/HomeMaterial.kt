@@ -403,7 +403,7 @@ private fun ActiveStatusCard(
 ) {
     val containerColor = backgroundAwareColor(MaterialTheme.colorScheme.primary)
     val isDefaultCover = state.homeCardImagePath.isEmpty()
-    val contentColor = MaterialTheme.colorScheme.onPrimary
+    val contentColor = if (isDefaultCover) Color.White else MaterialTheme.colorScheme.onPrimary
     val workingMode = state.workingModeLabel
 
     // Keep user-selected artwork as the first choice, then fall back to the
@@ -555,54 +555,69 @@ private fun InactiveStatusCard(
 ) {
     val outlineColor = MaterialTheme.colorScheme.outline
     val accentColor = MaterialTheme.colorScheme.error
+    val coverPainter = rememberAsyncImagePainter(
+        model = ImageRequest.Builder(LocalContext.current)
+            .data("file:///android_asset/veilsu-cover.svg")
+            .crossfade(true)
+            .build(),
+        contentScale = ContentScale.Crop,
+    )
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright),
+        modifier = Modifier.fillMaxWidth().drawPainterCover(coverPainter),
+        color = Color.Transparent,
+        contentColor = Color.White,
         shape = HeroShape,
         onClick = onClick,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind { drawDashedBorder(outlineColor) }
-                .heightIn(min = 188.dp)
-                .padding(22.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = if (notInstalled) Icons.Rounded.Warning else Icons.Rounded.Block,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = if (notInstalled) {
-                        customText(CustomTextKey.HOME_STATUS_INSTALL_HINT)
-                    } else {
-                        stringResource(R.string.home_unsupported_reason)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = accentColor,
-                )
-            }
-            Text(
-                text = stringResource(if (notInstalled) R.string.home_not_installed else R.string.home_unsupported),
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Black,
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = 0.24f))
             )
-            if (notInstalled) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton(onClick = actions.onInstallClick) {
-                        Text(customText(CustomTextKey.HOME_BTN_INSTALL))
-                    }
-                    if (state.isSELinuxPermissive) {
-                        PillOutlinedButton(onClick = actions.onJailbreakClick) {
-                            Text(stringResource(R.string.home_jailbreak))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind { drawDashedBorder(Color.White.copy(alpha = 0.55f)) }
+                    .heightIn(min = 188.dp)
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = if (notInstalled) Icons.Rounded.Warning else Icons.Rounded.Block,
+                        contentDescription = null,
+                        tint = Color(0xFFFFC2D2),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = if (notInstalled) {
+                            customText(CustomTextKey.HOME_STATUS_INSTALL_HINT)
+                        } else {
+                            stringResource(R.string.home_unsupported_reason)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFFFD8E2),
+                    )
+                }
+                Text(
+                    text = stringResource(if (notInstalled) R.string.home_not_installed else R.string.home_unsupported),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Black,
+                )
+                if (notInstalled) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton(onClick = actions.onInstallClick) {
+                            Text(customText(CustomTextKey.HOME_BTN_INSTALL))
+                        }
+                        if (state.isSELinuxPermissive) {
+                            PillOutlinedButton(onClick = actions.onJailbreakClick) {
+                                Text(stringResource(R.string.home_jailbreak))
+                            }
                         }
                     }
                 }
