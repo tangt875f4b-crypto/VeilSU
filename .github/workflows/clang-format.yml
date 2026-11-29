@@ -37,6 +37,9 @@ jobs:
           set -eux
           remote="https://git.zako.shirkneko.top:20004"
           mirror="/ci/repo-cache/${GITHUB_REPOSITORY}.git"
+          # The runner mounts /ci as root-owned; prepare the shared cache.
+          sudo mkdir -p /ci/repo-cache
+          sudo chown -R "$(id -u):$(id -g)" /ci/repo-cache
           mkdir -p "$(dirname "$mirror")"
           # One bare mirror per repository lives on the runner host, shared by
           # every job through the /ci volume. Re-downloading the whole history
