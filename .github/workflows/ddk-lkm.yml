@@ -1,8 +1,8 @@
 name: Build KernelSU Kernel Module
 
-# Self-hosted runner variant: the DDK image is pulled once and reused locally,
-# checkout and artifact transport use plain scripts. Artifacts land in
-# ${CI_ARTIFACT_ROOT} on the runner host instead of the GitHub artifact service.
+# DDK containers do not rely on external Git access: source arrives as a
+# workflow artifact, and each KMI's compiled modules are uploaded as artifacts.
+# /ci remains available for the per-container parallelism and legacy helpers.
 on:
   workflow_call:
     inputs:
