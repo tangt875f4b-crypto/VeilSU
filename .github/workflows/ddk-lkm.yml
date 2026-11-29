@@ -57,17 +57,18 @@ jobs:
       RELEASE_BUILD: ${{ inputs.release_build }}
 
     steps:
+      - name: Download source bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: veilsu-source-${{ github.run_id }}
+          path: ${{ runner.temp }}/veilsu-source
+
       - name: Checkout source code
         run: |
           set -eux
-          mirror="/ci/repo-cache/${GITHUB_REPOSITORY}.git"
-          if [ ! -d "$mirror" ]; then
-            echo "shared source mirror missing: $mirror" >&2
-            echo "the determine-version job must seed /ci/repo-cache before DDK starts" >&2
-            exit 1
-          fi
-          git --git-dir="$mirror" cat-file -e "${GITHUB_SHA}^{commit}"
-          git clone -q --shared --no-checkout "$mirror" .
+          bundle="${RUNNER_TEMP}/veilsu-source/veilsu-source.bundle"
+          test -s "$bundle"
+          git clone -q "$bundle" .
           git checkout -q "${GITHUB_SHA}"
 
       - name: Pick make parallelism
@@ -213,6 +214,14 @@ jobs:
           . .github/scripts/ci/common.sh
           ci_artifact_put "x86_64-${KMI}-lkm" \
             "${GITHUB_WORKSPACE}/out/x86_64/${KMI}_kernelsu.ko"
+
+      - name: Publish KMI build outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernelsu-${{ inputs.kmi }}
+          path: out/**/*.ko
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Release the parallelism slot
         if: always()
