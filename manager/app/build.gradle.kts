@@ -177,8 +177,14 @@ private fun kpmDownload(url: String, target: File): File {
 val isPrBuild = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
 val defaultManagerPackageName = if (isPrBuild) "me.veilsu.manager.pr" else "me.veilsu.manager"
 val defaultManagerName = if (isPrBuild) "VeilSU PR" else "VeilSU"
-val managerPackageName = project.findProperty("KSU_PACKAGE_NAME")?.toString() ?: defaultManagerPackageName
-val managerName = project.findProperty("KSU_NAME")?.toString() ?: defaultManagerName
+// VeilSU-native property names take priority. Keep upstream KSU_* aliases
+// as fallbacks so existing CI workflows and local build commands remain compatible.
+val managerPackageName = project.findProperty("VEILSU_PACKAGE_NAME")?.toString()
+    ?: project.findProperty("KSU_PACKAGE_NAME")?.toString()
+    ?: defaultManagerPackageName
+val managerName = project.findProperty("VEILSU_NAME")?.toString()
+    ?: project.findProperty("KSU_NAME")?.toString()
+    ?: defaultManagerName
 
 apksign {
     storeFileProperty = "KEYSTORE_FILE"
