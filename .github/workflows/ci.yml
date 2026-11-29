@@ -128,7 +128,7 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eux
-          remote="https://git.zako.shirkneko.top:20004"
+          remote="https://github.com"
           mirror="/ci/repo-cache/${GITHUB_REPOSITORY}.git"
           # The runner mounts /ci as root-owned; prepare writable shared cache
           # and run-artifact directories before the unprivileged checkout.
@@ -136,22 +136,20 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" /ci/repo-cache
           sudo chown "$(id -u):$(id -g)" "/ci/runs/${GITHUB_RUN_ID}"
           mkdir -p "$(dirname "$mirror")"
+          # The host runner can reach GitHub. Seed the shared mirror here so
+          # isolated DDK containers only need local /ci access.
+          set +x
           if [ ! -d "$mirror" ]; then
-            # The token must not appear in the trace of `set -x`.
-            set +x
             git -c "http.${remote}/.extraHeader=Authorization: token ${TOKEN}" \
               clone -q --mirror "${remote}/${GITHUB_REPOSITORY}.git" "$mirror"
-            set -x
-          elif command -v flock >/dev/null 2>&1; then
-            (
-              flock 9
-              git --git-dir="$mirror" fetch -q --prune origin \
-                "+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
-            ) 9>"${mirror}.lock"
           else
-            git --git-dir="$mirror" fetch -q --prune origin \
+            git -c "http.${remote}/.extraHeader=Authorization: token ${TOKEN}" \
+              --git-dir="$mirror" fetch -q --prune origin \
               "+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
           fi
+          git -c "http.${remote}/.extraHeader=Authorization: token ${TOKEN}" \
+            --git-dir="$mirror" fetch -q origin "${GITHUB_REF}:${GITHUB_REF}"
+          set -x
           git clone -q --shared --no-checkout "$mirror" .
           git checkout -q "${GITHUB_SHA}"
 
