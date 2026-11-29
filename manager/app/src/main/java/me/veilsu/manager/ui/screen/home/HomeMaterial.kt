@@ -37,17 +37,17 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import me.veilsu.manager.ui.component.Storefront
 import me.veilsu.manager.ui.component.background.DynamicWallpaperBackground
 import me.veilsu.manager.ui.component.material.LargeFlexibleTopAppBar
+import me.veilsu.manager.ui.component.material.PillButton
+import me.veilsu.manager.ui.component.material.PillOutlinedButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -401,18 +401,22 @@ private fun ActiveStatusCard(
     onClick: () -> Unit,
 ) {
     val containerColor = backgroundAwareColor(MaterialTheme.colorScheme.primary)
+    val isDefaultCover = state.homeCardImagePath.isEmpty()
     val contentColor = MaterialTheme.colorScheme.onPrimary
     val workingMode = state.workingModeLabel
 
-    val cardImagePainter = state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
-        rememberAsyncImagePainter(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(File(path))
-                .crossfade(true)
-                .build(),
-            contentScale = ContentScale.Crop,
-        )
-    }
+    // Keep user-selected artwork as the first choice, then fall back to the
+    // bundled VeilSU illustration so a clean install never shows an unskinned card.
+    val cardImagePainter = rememberAsyncImagePainter(
+        model = ImageRequest.Builder(LocalContext.current)
+            .data(
+                state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let(::File)
+                    ?: "file:///android_asset/veilsu-cover.svg"
+            )
+            .crossfade(true)
+            .build(),
+        contentScale = ContentScale.Crop,
+    )
 
     var dynamicCardFailed by remember(
         state.dynamicHomeCardPath,
@@ -470,6 +474,13 @@ private fun ActiveStatusCard(
                 Modifier.drawBehind { drawStatusRings(contentColor.copy(alpha = 0.18f)) }
             }
         ) {
+            if (isDefaultCover && dynamicCardPath == null) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(Color.Black.copy(alpha = 0.22f))
+                )
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -585,11 +596,11 @@ private fun InactiveStatusCard(
             )
             if (notInstalled) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = actions.onInstallClick) {
+                    PillButton(onClick = actions.onInstallClick) {
                         Text(customText(CustomTextKey.HOME_BTN_INSTALL))
                     }
                     if (state.isSELinuxPermissive) {
-                        OutlinedButton(onClick = actions.onJailbreakClick) {
+                        PillOutlinedButton(onClick = actions.onJailbreakClick) {
                             Text(stringResource(R.string.home_jailbreak))
                         }
                     }
