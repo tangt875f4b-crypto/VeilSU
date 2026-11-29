@@ -424,7 +424,7 @@ private fun ActiveStatusCard(
         state.dynamicHomeCardUpdatedAt,
     ) { mutableStateOf(false) }
     val dynamicCardPath = state.dynamicHomeCardPath.takeIf { it.isNotEmpty() && !dynamicCardFailed }
-    val hasCardImage = dynamicCardPath != null || cardImagePainter != null
+    val hasCardImage = true
     val showingDynamicMedia = dynamicCardPath != null || LocalDynamicWallpaperActive.current
     val dynamicBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
     val hideCardDecoration = hasCardImage && state.hideHomeCardDecoration
@@ -553,8 +553,6 @@ private fun InactiveStatusCard(
     notInstalled: Boolean,
     onClick: () -> Unit,
 ) {
-    val outlineColor = MaterialTheme.colorScheme.outline
-    val accentColor = MaterialTheme.colorScheme.error
     val coverPainter = rememberAsyncImagePainter(
         model = ImageRequest.Builder(LocalContext.current)
             .data("file:///android_asset/veilsu-cover.svg")
