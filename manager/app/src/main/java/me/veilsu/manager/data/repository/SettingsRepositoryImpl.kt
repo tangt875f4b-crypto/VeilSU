@@ -404,19 +404,16 @@ class SettingsRepositoryImpl : SettingsRepository {
         set(value) = prefs.edit { putString(KEY_CUSTOM_APPEARANCE, value) }
 
     override var uiMode: String
-        get() = prefs.getString("ui_mode", null) ?: initialUiMode().also { mode ->
-            prefs.edit { putString("ui_mode", mode) }
+        get() {
+            // Miuix is no longer a supported UI mode. Migrate existing installs that
+            // persisted "miuix" (or an unknown legacy value) to Material on first read.
+            val storedMode = prefs.getString("ui_mode", null)
+            if (storedMode != UiMode.Material.value) {
+                prefs.edit { putString("ui_mode", UiMode.Material.value) }
+            }
+            return UiMode.Material.value
         }
         set(value) = prefs.edit { putString("ui_mode", value) }
-
-    // Fresh installations default to Material; upgrades that never picked a mode keep the previous Miuix default.
-    private fun initialUiMode(): String {
-        val freshInstall = runCatching {
-            val info = ksuApp.packageManager.getPackageInfo(ksuApp.packageName, 0)
-            info.firstInstallTime == info.lastUpdateTime
-        }.getOrDefault(false)
-        return if (freshInstall) UiMode.DEFAULT_VALUE else UiMode.Miuix.value
-    }
 
     override var appLanguage: String
         get() = LocaleHelper.getCurrentLanguage(ksuApp)
