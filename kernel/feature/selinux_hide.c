@@ -579,44 +579,68 @@ static int ksu_selinux_hide_enable()
     return 0;
 
 unhook:
-    ksu_selinux_hide_unhook();
+    ret = ksu_selinux_hide_unhook();
+    if (ret) {
+        pr_crit("selinux_hide: rollback incomplete; keeping feature state and callback data alive (%d)\n", ret);
+        ksu_selinux_hide_running = true;
+        ksu_selinux_hide_keep_backup = true;
+        return ret;
+    }
     return -ENOSYS;
 }
 
-static void ksu_selinux_hide_unhook()
+static int ksu_selinux_hide_unhook()
 {
     int ret;
-    ksu_lsm_unhook(&selinux_inode_setxattr_hook);
+
+    /* First detach both LSM callbacks and wait for all in-flight invocations. */
+    ret = ksu_lsm_unhook(&selinux_inode_setxattr_hook);
+    if (ret)
+        return ret;
+    ret = ksu_lsm_unhook(&selinux_setprocattr_hook);
+    if (ret)
+        return ret;
+
+    /* Restore the other patched entry points before releasing either module pin. */
     if (orig_context_write) {
-        ret =
-            ksu_patch_text(context_write, &orig_context_write, sizeof(orig_context_write), KSU_PATCH_TEXT_FLUSH_DCACHE);
-        orig_context_write = NULL;
+        ret = ksu_patch_text(context_write, &orig_context_write, sizeof(orig_context_write),
+                             KSU_PATCH_TEXT_FLUSH_DCACHE);
         if (ret) {
             pr_err("selinux_hide: exit: patch_text context_write err: %d\n", ret);
+            return ret;
         }
+        orig_context_write = NULL;
     }
     if (orig_access_write) {
-        ret = ksu_patch_text(access_write, &orig_access_write, sizeof(orig_access_write), KSU_PATCH_TEXT_FLUSH_DCACHE);
-        orig_access_write = NULL;
+        ret = ksu_patch_text(access_write, &orig_access_write, sizeof(orig_access_write),
+                             KSU_PATCH_TEXT_FLUSH_DCACHE);
         if (ret) {
             pr_err("selinux_hide: exit: patch_text access_write err: %d\n", ret);
+            return ret;
         }
+        orig_access_write = NULL;
     }
     if (sel_open_handle_status_slot && orig_sel_open_handle_status) {
         ret = ksu_patch_text(sel_open_handle_status_slot, &orig_sel_open_handle_status,
                              sizeof(orig_sel_open_handle_status), KSU_PATCH_TEXT_FLUSH_DCACHE);
-        orig_sel_open_handle_status = NULL;
         if (ret) {
             pr_err("selinux_hide: exit: patch_text sel_open_handle_status err: %d\n", ret);
+            return ret;
         }
+        orig_sel_open_handle_status = NULL;
     }
-    ksu_lsm_unhook(&selinux_setprocattr_hook);
+
+    /* All feature-owned callbacks are now detached; release their module pins. */
+    ret = ksu_lsm_hook_release(&selinux_inode_setxattr_hook);
+    if (ret)
+        return ret;
+    return ksu_lsm_hook_release(&selinux_setprocattr_hook);
 }
 
-static void ksu_selinux_hide_disable()
+static int ksu_selinux_hide_disable()
 {
     pr_info("selinux_hide: exit selinux hide\n");
-    ksu_selinux_hide_unhook();
+    return ksu_selinux_hide_unhook();
 }
 
 static int selinux_hide_feature_get(u64 *value)
@@ -641,8 +665,13 @@ static int selinux_hide_feature_set(u64 value)
         }
     } else {
         if (ksu_selinux_hide_running) {
-            ksu_selinux_hide_disable();
-            ksu_selinux_hide_running = false;
+            ret = ksu_selinux_hide_disable();
+            if (!ret) {
+                ksu_selinux_hide_running = false;
+            } else {
+                /* Keep the visible state enabled while any callback/pin remains. */
+                ksu_selinux_hide_enabled = true;
+            }
         }
     }
     mutex_unlock(&selinux_hide_mutex);
@@ -714,7 +743,13 @@ void __exit ksu_selinux_hide_exit()
 {
     mutex_lock(&selinux_hide_mutex);
     if (ksu_selinux_hide_running) {
-        ksu_selinux_hide_disable();
+        int ret = ksu_selinux_hide_disable();
+
+        if (ret) {
+            pr_crit("selinux_hide: teardown failed (%d); preserving state for safe module lifetime\n", ret);
+            mutex_unlock(&selinux_hide_mutex);
+            return;
+        }
         ksu_selinux_hide_running = false;
     }
     mutex_unlock(&selinux_hide_mutex);
