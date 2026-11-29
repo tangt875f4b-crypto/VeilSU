@@ -98,3 +98,23 @@ The Android build fingerprint identifies an Android 17 user build; it is intenti
 The kernel release suffix is concrete evidence that this build identifies itself with the `android16-6.12` kernel branch family. This makes the existing `android16-6.12` CI target the first candidate to investigate, but does not prove KMI or module ABI compatibility.
 
 The runtime active LSM list contains six names. Do not assume this count is interchangeable with the internal `lsm_active_cnt` used by the >= 6.12 static-call table implementation; verify the exact meaning and layout against the matching kernel source before using it for table indexing.
+
+
+## Additional symbol/BTF probe (2026-11-29)
+
+A follow-up user-side probe returned:
+
+```text
+0000000000000000 D static_calls_table
+0000000000000000 D lsm_active_cnt
+-r--r--r--. 1 root root 7161976 ... /sys/kernel/btf/vmlinux
+```
+
+Interpretation and limits:
+
+- The names `static_calls_table` and `lsm_active_cnt` are present in the visible `/proc/kallsyms` output, which is encouraging for symbol discovery.
+- Both displayed addresses are zero. Do not treat zero as the real symbol address; kernel address disclosure may be restricted. A module resolver may still face separate visibility/permission constraints.
+- `security_hook_heads` and `__static_call_update` did not appear in this grep output. This does not prove the corresponding implementation or functionality is absent; it only means those names were not visible in this result.
+- `/sys/kernel/btf/vmlinux` exists and is 7,161,976 bytes. This establishes that kernel BTF data is exposed, but does not yet establish that the required type/member information is present or matches the module's compile-time headers.
+
+Next validation should inspect `kptr_restrict`, whether `bpftool` is available, and whether BTF can provide the exact `lsm_static_calls_table`, `lsm_static_call`, and `security_hook_list` layouts. No runtime patching should be attempted based on symbol names alone.
