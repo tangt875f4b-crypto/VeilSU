@@ -119,6 +119,8 @@ jobs:
           echo "Certificate hash: $HASH"
 
   determine-version:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     outputs:
       version_code: ${{ steps.version.outputs.version_code }}
