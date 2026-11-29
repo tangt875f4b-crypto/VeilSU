@@ -219,3 +219,5 @@ The branch now includes a fail-closed implementation pass based on the BTF measu
 - LSM detach/quiescence and final module-reference release are separate operations; the final reference is released from a deferred kthread only after task-based grace periods.
 
 **Not yet verified:** CI compilation, DDK symbol availability, resolver behavior on the device, CFI acceptance of the task-GP function pointer, runtime attach/detach, and boot/runtime stability. The implementation must not be installed on the OnePlus 15 until those gates pass.
+
+The SELinux status-open function pointer is now installed only while the SELinux hide feature is enabled and after the LSM module references have been acquired. It is restored, along with context/access write callbacks, before the final module references are released.
