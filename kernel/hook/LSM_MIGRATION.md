@@ -149,3 +149,8 @@ The current in-tree LSM call sites are the SELinux `setprocattr` and `inode_setx
 - Verify `synchronize_rcu_tasks` resolves and passes Clang CFI indirect-call checks.
 - Test callback invocation during attach/detach, failed patch/restore, kthread creation failure, repeated enable/disable, and normal module removal.
 - Do not flash or load this branch on the phone before CI and review pass.
+
+
+### SELinux feature-owned callback ordering
+
+The SELinux status-open callback is no longer installed unconditionally during module initialization. It is installed only after both LSM hooks have acquired module pins. Teardown restores the status-open, context-write, and access-write entry points before calling `ksu_lsm_hook_release()`; a second tasks-RCU grace period after restoring the status-open pointer covers any in-flight invocation of that separate callback. This prevents a non-LSM function pointer from outliving the module pin.
