@@ -324,6 +324,32 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
 
     ret = ksu_lsm_hook_patch_slot(selected_slot, hook->replacement);
     if (ret) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        if (READ_ONCE(*selected_slot) == hook->replacement) {
+            hook->entry = selected_entry;
+            hook->scall = selected_scall;
+            hook->original = selected_origin;
+#ifdef MODULE
+            release_module = false;
+#endif
+            pr_crit("lsm_hook: patch reported failure after publishing %s; retaining hook tracking and module pin\n",
+                    hook->head_name ?: "unknown");
+            ret = -EFAULT;
+            goto out_unlock;
+        }
+#else
+        if (READ_ONCE(*selected_slot) == (selected_origin ? hook->replacement : &hook->list)) {
+            hook->entry = selected_entry;
+            hook->original = selected_origin;
+#ifdef MODULE
+            release_module = false;
+#endif
+            pr_crit("lsm_hook: patch reported failure after publishing %s; retaining hook tracking and module pin\n",
+                    hook->head_name ?: "unknown");
+            ret = -EFAULT;
+            goto out_unlock;
+        }
+#endif
         pr_err("lsm_hook: failed to patch %s: %d\n", hook->head_name ?: "unknown", ret);
         ret = -EFAULT;
         goto out_untrack;
