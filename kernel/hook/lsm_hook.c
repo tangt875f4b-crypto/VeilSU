@@ -134,7 +134,9 @@ static int ksu_lsm_hook_queue_module_put(void)
 int ksu_lsm_hook(struct ksu_lsm_hook *hook)
 {
     int ret = 0;
+#ifdef MODULE
     bool release_module = false;
+#endif
     struct security_hook_list *entry;
     void *target;
     const char *target_name;
@@ -279,17 +281,21 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         goto out_unlock;
     }
 
+#ifdef MODULE
     if (!try_module_get(THIS_MODULE)) {
         ret = -ENODEV;
         goto out_unlock;
     }
     hook->module_ref_held = true;
+#endif
 
     ret = ksu_lsm_hook_track(hook);
     if (ret) {
         pr_err("lsm_hook: too many hooks to track: %d\n", ret);
+#ifdef MODULE
         hook->module_ref_held = false;
         release_module = true;
+#endif
         goto out_unlock;
     }
 
@@ -437,8 +443,10 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
     goto out_unlock;
 out_untrack:
     ksu_lsm_hook_untrack(hook);
+#ifdef MODULE
     hook->module_ref_held = false;
     release_module = true;
+#endif
 
 out_unlock:
     mutex_unlock(&ksu_lsm_hook_lock);
@@ -458,7 +466,6 @@ int ksu_lsm_unhook(struct ksu_lsm_hook *hook)
 {
     void **slot = NULL;
     ksu_synchronize_rcu_tasks_t sync_fn;
-    bool release_module = false;
     int ret = 0;
 
     if (!hook)
@@ -560,7 +567,6 @@ int ksu_lsm_unhook(struct ksu_lsm_hook *hook)
             mutex_unlock(&ksu_lsm_hook_lock);
             return 0;
         }
-        release_module = true; /* Reference ownership moved to the kthread. */
         hook->module_ref_held = false;
     }
 #endif
@@ -575,8 +581,6 @@ int ksu_lsm_unhook(struct ksu_lsm_hook *hook)
     hook->callback_detached = false;
     mutex_unlock(&ksu_lsm_hook_lock);
 
-    /* release_module is intentionally not module_put()'d here. */
-    (void)release_module;
     return 0;
 }
 
