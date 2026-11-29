@@ -75,3 +75,26 @@ zcat /proc/config.gz 2>/dev/null | grep -E 'CONFIG_(ARM64|SECURITY|SECURITY_SELI
 ```
 
 If `/proc/config.gz` is unavailable, use the exact kernel source's `.config`; do not infer missing options.
+
+
+## Initial device report (2026-11-29)
+
+The first user-side report confirms the following on the tested PLK110 firmware:
+
+| Item | Observed value |
+|---|---|
+| Kernel release | `6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
+| Architecture | `aarch64` |
+| Runtime active LSM list | `capability,landlock,lockdown,safesetid,selinux,bpf` |
+| `CONFIG_KPROBES` | `y` |
+| `CONFIG_KRETPROBES` | `y` |
+| `CONFIG_HAVE_SYSCALL_TRACEPOINTS` | `y` |
+| `CONFIG_SECURITY_SELINUX` | `y` |
+| `CONFIG_MODULES` | `y` |
+| Clang CFI | `CONFIG_CFI_CLANG=y` |
+
+The Android build fingerprint identifies an Android 17 user build; it is intentionally not copied into this repository because the exact per-device build fingerprint is not needed as public project metadata.
+
+The kernel release suffix is concrete evidence that this build identifies itself with the `android16-6.12` kernel branch family. This makes the existing `android16-6.12` CI target the first candidate to investigate, but does not prove KMI or module ABI compatibility.
+
+The runtime active LSM list contains six names. Do not assume this count is interchangeable with the internal `lsm_active_cnt` used by the >= 6.12 static-call table implementation; verify the exact meaning and layout against the matching kernel source before using it for table indexing.
