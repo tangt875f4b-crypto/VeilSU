@@ -479,9 +479,9 @@ int ksu_lsm_unhook(struct ksu_lsm_hook *hook)
     }
 
     /*
-     * LSM callbacks are task-context hooks in this adapter. A normal RCU grace
-     * period alone does not prove that a task which already entered a callback
-     * has returned from module text.
+     * This adapter is restricted to task-context LSM hooks. A normal RCU GP
+     * alone does not prove that a task already executing a callback has
+     * returned from module text.
      */
     sync_fn = ksu_lsm_hook_get_tasks_sync();
     if (!sync_fn) {
@@ -547,32 +547,48 @@ int ksu_lsm_unhook(struct ksu_lsm_hook *hook)
     }
 
     /*
-     * Wait synchronously for pre-existing task-context callbacks. The current
-     * unhooking task is not a callback and is excluded by the tasks-RCU GP.
+     * Complete callback quiescence before returning. The caller may now
+     * release callback-owned data, but the module reference is held until the
+     * caller has also returned from module text.
      */
     synchronize_rcu();
     sync_fn();
+
+    mutex_unlock(&ksu_lsm_hook_lock);
+    return 0;
+}
+
+/*
+ * Finalize a detached hook only after its owner has finished all other
+ * teardown work. The deferred kthread drops the self-reference only after a
+ * second tasks-RCU grace period has observed this caller leave module text.
+ */
+int ksu_lsm_hook_release(struct ksu_lsm_hook *hook)
+{
+    int ret = 0;
+
+    if (!hook)
+        return -EINVAL;
+
+    mutex_lock(&ksu_lsm_hook_lock);
+    if (!hook->callback_detached) {
+        mutex_unlock(&ksu_lsm_hook_lock);
+        return hook->entry ? -EBUSY : 0;
+    }
 
 #ifdef MODULE
     if (hook->module_ref_held) {
         ret = ksu_lsm_hook_queue_module_put();
         if (ret) {
-            /*
-             * The callback is already detached and quiescent, so caller-owned
-             * data may be released. Keep the self-reference and tracking entry
-             * so a later unhook attempt can retry the deferred release.
-             */
-            pr_crit("lsm_hook: callback %s is quiescent but module pin release could not be queued (%d)\n",
+            pr_crit("lsm_hook: could not queue final module release for %s (%d); keeping module pinned\n",
                     hook->head_name ?: "unknown", ret);
             mutex_unlock(&ksu_lsm_hook_lock);
-            return 0;
+            return ret;
         }
-        hook->module_ref_held = false;
+        hook->module_ref_held = false; /* Ownership moved to the kthread. */
     }
 #endif
 
-    pr_info("lsm_hook: restored %s hook slot to %px\n",
-            hook->head_name ?: "unknown", hook->original);
     ksu_lsm_hook_untrack(hook);
     hook->entry = NULL;
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
@@ -580,7 +596,6 @@ int ksu_lsm_unhook(struct ksu_lsm_hook *hook)
 #endif
     hook->callback_detached = false;
     mutex_unlock(&ksu_lsm_hook_lock);
-
     return 0;
 }
 
@@ -591,7 +606,9 @@ int ksu_register_lsm_hook(struct ksu_lsm_hook *hook)
 
 int ksu_unregister_lsm_hook(struct ksu_lsm_hook *hook)
 {
-    return ksu_lsm_unhook(hook);
+    int ret = ksu_lsm_unhook(hook);
+
+    return ret ? ret : ksu_lsm_hook_release(hook);
 }
 
 void __init ksu_lsm_hook_init(void)
@@ -614,8 +631,10 @@ void __exit ksu_lsm_hook_exit(void)
     for (i = count - 1; i >= 0; i--) {
         int ret = ksu_lsm_unhook(hooks[i]);
 
+        if (!ret)
+            ret = ksu_lsm_hook_release(hooks[i]);
         if (ret)
-            pr_crit("lsm_hook: failed to restore %s during exit (%d); callback module lifetime remains pinned\n",
+            pr_crit("lsm_hook: failed to finalize %s during exit (%d); callback module lifetime remains pinned\n",
                     hooks[i]->head_name ?: "unknown", ret);
     }
 }
