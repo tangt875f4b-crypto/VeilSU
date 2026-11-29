@@ -166,6 +166,16 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         goto out_unlock;
     }
 
+#ifdef MODULE
+    /* Pin before symbol resolution or table traversal can race module unload. */
+    if (!try_module_get(THIS_MODULE)) {
+        ret = -ENODEV;
+        goto out_unlock;
+    }
+    hook->module_ref_held = true;
+    release_module = true;
+#endif
+
     target_name = hook->target_name;
     if (!target_name) {
         pr_err("lsm_hook: hook %s: target_name is required\n", hook->head_name ?: "unknown");
@@ -292,14 +302,6 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         goto out_unlock;
     }
 
-#ifdef MODULE
-    if (!try_module_get(THIS_MODULE)) {
-        ret = -ENODEV;
-        goto out_unlock;
-    }
-    hook->module_ref_held = true;
-#endif
-
     ret = ksu_lsm_hook_track(hook);
     if (ret) {
         pr_err("lsm_hook: too many hooks to track: %d\n", ret);
@@ -327,6 +329,9 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
             hook->entry = selected_entry;
             hook->scall = selected_scall;
             hook->original = selected_origin;
+#ifdef MODULE
+            release_module = false;
+#endif
             pr_err("lsm_hook: rollback failed (%d); keeping callback module pinned\n",
                    rollback_ret);
             goto out_unlock;
@@ -426,14 +431,6 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         goto out_unlock;
     }
 
-#ifdef MODULE
-    if (!try_module_get(THIS_MODULE)) {
-        ret = -ENODEV;
-        goto out_unlock;
-    }
-    hook->module_ref_held = true;
-#endif
-
     ret = ksu_lsm_hook_track(hook);
     if (ret) {
         pr_err("lsm_hook: too many hooks to track: %d\n", ret);
@@ -463,6 +460,9 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
     pr_info("lsm_hook: patched %s hook slot %px from %px to %px\n", hook->head_name ?: "unknown", selected_slot,
             selected_origin, hook->replacement);
 #endif
+#ifdef MODULE
+    release_module = false; /* Successful registration owns the pin. */
+#endif
     goto out_unlock;
 out_untrack:
     ksu_lsm_hook_untrack(hook);
@@ -475,6 +475,7 @@ out_unlock:
     mutex_unlock(&ksu_lsm_hook_lock);
 #ifdef MODULE
     if (release_module) {
+        hook->module_ref_held = false;
         int put_ret = ksu_lsm_hook_queue_module_put();
 
         if (put_ret)
