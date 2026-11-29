@@ -203,10 +203,14 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
             sym_size != sizeof(struct lsm_static_calls_table) ||
             sizeof(struct lsm_static_calls_table) != 40320 ||
             sizeof(struct lsm_static_call) != 32 ||
+            offsetof(struct lsm_static_call, key) != 0 ||
+            offsetof(struct lsm_static_call, trampoline) != 8 ||
             offsetof(struct lsm_static_call, hl) != 16 ||
             offsetof(struct lsm_static_call, active) != 24 ||
             sizeof(struct security_hook_list) != 24 ||
-            offsetof(struct security_hook_list, hook) != 8) {
+            offsetof(struct security_hook_list, scalls) != 0 ||
+            offsetof(struct security_hook_list, hook) != 8 ||
+            offsetof(struct security_hook_list, lsmid) != 16) {
             pr_err("lsm_hook: static_calls_table size mismatch (runtime=%lu build=%zu)\n",
                    sym_size, sizeof(struct lsm_static_calls_table));
             ret = -EOPNOTSUPP;
@@ -221,7 +225,8 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         goto out_unlock;
     }
 
-    if (!hook->head_size || hook->head_size % sizeof(struct lsm_static_call) ||
+    if (hook->head_size != 160 ||
+        hook->head_size % sizeof(struct lsm_static_call) ||
         hook->head_offset % hook->head_size ||
         hook->head_offset > sizeof(struct lsm_static_calls_table) ||
         hook->head_size > sizeof(struct lsm_static_calls_table) - hook->head_offset ||
