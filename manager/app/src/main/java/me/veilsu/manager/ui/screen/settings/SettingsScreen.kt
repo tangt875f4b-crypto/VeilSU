@@ -13,8 +13,6 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import me.veilsu.manager.ui.LocalUiMode
-import me.veilsu.manager.ui.UiMode
 import me.veilsu.manager.ui.navigation3.Navigator
 import me.veilsu.manager.ui.navigation3.Route
 import me.veilsu.manager.ui.viewmodel.MainActivityViewModel
@@ -66,9 +64,6 @@ fun SettingPager(
         onSetAutoDeleteUpdateApk = viewModel::setAutoDeleteUpdateApk,
         onOpenTheme = { navigator.push(Route.ColorPalette()) },
         onOpenThemeStore = { navigator.push(Route.ThemeStore()) },
-        onSetUiModeIndex = { index ->
-            viewModel.setUiMode(if (index == 0) UiMode.Miuix.value else UiMode.Material.value)
-        },
         onOpenProfileTemplate = { navigator.push(Route.AppProfileTemplate) },
         onSetLanguage = { tag -> viewModel.setLanguage(context, tag) },
         onSetSuCompatMode = viewModel::setSuCompatMode,
@@ -89,20 +84,11 @@ fun SettingPager(
         onOpenExtensions = { navigator.push(Route.Extensions) },
     )
 
-    when (LocalUiMode.current) {
-        UiMode.Miuix -> SettingPagerMiuix(
-            uiState = uiState,
-            actions = actions,
-            bottomInnerPadding = bottomInnerPadding,
-            sectionRequest = sectionRequest,
-            onSectionConsumed = { token -> mainViewModel.consumePageRequest(token) },
-        )
-        UiMode.Material -> SettingPagerMaterial(
-            uiState = uiState,
-            actions = actions,
-            bottomInnerPadding = bottomInnerPadding,
-            sectionRequest = sectionRequest,
-            onSectionConsumed = { token -> mainViewModel.consumePageRequest(token) },
-        )
-    }
+    SettingPagerMaterial(
+        uiState = uiState,
+        actions = actions,
+        bottomInnerPadding = bottomInnerPadding,
+        sectionRequest = sectionRequest,
+        onSectionConsumed = { token -> mainViewModel.consumePageRequest(token) },
+    )
 }
