@@ -402,8 +402,8 @@ private fun ActiveStatusCard(
     onClick: () -> Unit,
 ) {
     val containerColor = backgroundAwareColor(MaterialTheme.colorScheme.primary)
-    val isDefaultCover = state.homeCardImagePath.isEmpty()
-    val contentColor = if (isDefaultCover) Color.White else MaterialTheme.colorScheme.onPrimary
+    val hasCustomCover = state.homeCardImagePath.isNotEmpty()
+    val contentColor = MaterialTheme.colorScheme.onPrimary
     val workingMode = state.workingModeLabel
 
     // Keep user-selected artwork as the first choice, then fall back to the
@@ -412,7 +412,6 @@ private fun ActiveStatusCard(
         model = ImageRequest.Builder(LocalContext.current)
             .data(
                 state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let(::File)
-                    ?: "file:///android_asset/veilsu-cover.svg"
             )
             .crossfade(true)
             .build(),
@@ -424,7 +423,7 @@ private fun ActiveStatusCard(
         state.dynamicHomeCardUpdatedAt,
     ) { mutableStateOf(false) }
     val dynamicCardPath = state.dynamicHomeCardPath.takeIf { it.isNotEmpty() && !dynamicCardFailed }
-    val hasCardImage = true
+    val hasCardImage = hasCustomCover
     val showingDynamicMedia = dynamicCardPath != null || LocalDynamicWallpaperActive.current
     val dynamicBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
     val hideCardDecoration = hasCardImage && state.hideHomeCardDecoration
@@ -475,7 +474,7 @@ private fun ActiveStatusCard(
                 Modifier.drawBehind { drawStatusRings(contentColor.copy(alpha = 0.18f)) }
             }
         ) {
-            if (isDefaultCover && dynamicCardPath == null) {
+            if (hasCustomCover && dynamicCardPath == null) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
