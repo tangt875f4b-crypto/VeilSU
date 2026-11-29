@@ -84,8 +84,6 @@ import me.veilsu.manager.ui.component.material.TopBarBackButton
 import me.veilsu.manager.ui.component.material.expressiveTopAppBarColors
 import me.veilsu.manager.ui.navigation3.LocalNavigator
 import me.veilsu.manager.ui.theme.backgroundAwareColor
-import me.veilsu.manager.ui.util.CustomTextKey
-import me.veilsu.manager.ui.util.customText
 import me.veilsu.manager.ui.viewmodel.KpmViewModel
 
 @Composable

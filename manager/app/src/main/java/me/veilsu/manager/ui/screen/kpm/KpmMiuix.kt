@@ -65,8 +65,6 @@ import me.veilsu.manager.ui.component.miuix.TopAppBar
 import me.veilsu.manager.ui.theme.LocalBackgroundImagePath
 import me.veilsu.manager.ui.theme.LocalEnableBlur
 import me.veilsu.manager.ui.util.BlurredBar
-import me.veilsu.manager.ui.util.CustomTextKey
-import me.veilsu.manager.ui.util.customText
 import me.veilsu.manager.ui.util.rememberBlurBackdrop
 import me.veilsu.manager.ui.viewmodel.KpmViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
