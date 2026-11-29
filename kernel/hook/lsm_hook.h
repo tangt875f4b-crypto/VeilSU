@@ -3,6 +3,7 @@
 
 #include <linux/lsm_hooks.h>
 #include <linux/stddef.h>
+#include <linux/types.h>
 #include <linux/version.h>
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
@@ -59,8 +60,8 @@ struct ksu_lsm_hook {
  * - patches an existing callback slot matching target_name;
  * - stores the original callback in hook->original;
  * - caller must ensure replacement prototype matches the target kernel;
- * - callers must not release callback code/data until unhook and the required
- *   in-flight callback synchronization have completed.
+ * - each successful registration pins the owning module until unhook succeeds;
+ * - callers must not release callback data until unhook and synchronization complete.
  *
  * This is not the kernel's native LSM registration API. security_add_hooks()
  * is an LSM initialization interface and must not be assumed to support
