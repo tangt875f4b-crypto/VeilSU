@@ -1,6 +1,8 @@
 package me.veilsu.manager.ui.screen.susfs.component.material
 
 import me.veilsu.manager.ui.theme.backgroundAwareColor
+import me.veilsu.manager.ui.component.material.PillButton
+import me.veilsu.manager.ui.component.material.PillTonalButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -8,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,11 +25,10 @@ fun BottomActionButtonsMaterial(
     enabled: Boolean = true
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
+        PillButton(
             onClick = onPrimaryClick,
             enabled = !isLoading && enabled,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            shape = RoundedCornerShape(percent = 50),
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
@@ -40,15 +40,10 @@ fun BottomActionButtonsMaterial(
             Text(primaryButtonText)
         }
         if (secondaryButtonText != null && onSecondaryClick != null) {
-            FilledTonalButton(
+            PillTonalButton(
                 onClick = onSecondaryClick,
                 enabled = !isLoading && enabled,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                shape = RoundedCornerShape(percent = 50),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = backgroundAwareColor(MaterialTheme.colorScheme.secondaryContainer),
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
             ) { Text(secondaryButtonText) }
         }
     }
@@ -61,15 +56,10 @@ fun ResetButtonMaterial(
     onClick: () -> Unit,
     enabled: Boolean = true
 ) {
-    FilledTonalButton(
+    PillTonalButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
-        shape = RoundedCornerShape(percent = 50),
-        colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
     ) { Text(title) }
 }
 
