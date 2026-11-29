@@ -142,10 +142,12 @@ jobs:
           # isolated DDK containers only need local /ci access.
           set +x
           auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          if [ ! -d "$mirror" ]; then
+          if [ ! -d "$mirror" ] || ! git --git-dir="$mirror" rev-parse --is-bare-repository >/dev/null 2>&1; then
+            rm -rf "$mirror"
             git -c "http.${remote}/.extraHeader=AUTHORIZATION: basic ${auth}" \
               clone -q --mirror "${remote}/${GITHUB_REPOSITORY}.git" "$mirror"
           else
+            git --git-dir="$mirror" remote set-url origin "${remote}/${GITHUB_REPOSITORY}.git"
             git -c "http.${remote}/.extraHeader=AUTHORIZATION: basic ${auth}" \
               --git-dir="$mirror" fetch -q --prune origin \
               "+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
