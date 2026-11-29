@@ -61,8 +61,10 @@ struct ksu_lsm_hook {
  * - patches an existing callback slot matching target_name;
  * - stores the original callback in hook->original;
  * - caller must ensure replacement prototype matches the target kernel;
- * - each successful registration pins the owning module until unhook succeeds;
- * - callers must not release callback data until unhook and synchronization complete.
+ * - each successful registration pins the owning module;
+ * - unhook detaches and quiesces callbacks but retains the pin;
+ * - release drops the pin only after the caller has finished all related teardown;
+ * - callbacks must run in task context for the tasks-RCU quiescence contract.
  *
  * This is not the kernel's native LSM registration API. security_add_hooks()
  * is an LSM initialization interface and must not be assumed to support
@@ -70,6 +72,7 @@ struct ksu_lsm_hook {
  */
 int ksu_lsm_hook(struct ksu_lsm_hook *hook);
 int ksu_lsm_unhook(struct ksu_lsm_hook *hook);
+int ksu_lsm_hook_release(struct ksu_lsm_hook *hook);
 
 /*
  * Compatibility aliases retained for existing call sites. These currently
