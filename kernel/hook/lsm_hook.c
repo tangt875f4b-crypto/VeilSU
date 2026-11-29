@@ -488,9 +488,13 @@ out_unlock:
         hook->module_ref_held = false;
         int put_ret = ksu_lsm_hook_queue_module_put();
 
-        if (put_ret)
+        if (put_ret) {
+            /* Keep a retryable descriptor when the failed registration owns a pin. */
+            hook->module_ref_held = true;
+            hook->callback_detached = true;
             pr_crit("lsm_hook: could not defer module reference release (%d); module remains pinned\n",
                     put_ret);
+        }
     }
 #endif
     return ret;
