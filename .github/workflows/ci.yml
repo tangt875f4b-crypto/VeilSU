@@ -139,8 +139,8 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" /ci/repo-cache
           sudo chown "$(id -u):$(id -g)" "/ci/runs/${GITHUB_RUN_ID}"
           mkdir -p "$(dirname "$mirror")"
-          # The host runner can reach GitHub. Seed the shared mirror here so
-          # isolated DDK containers only need local /ci access.
+          # The host runner can reach GitHub. Seed the mirror for version calculation
+          # and export a Git bundle for isolated DDK containers.
           set +x
           auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           if [ ! -d "$mirror" ] || ! git --git-dir="$mirror" rev-parse --is-bare-repository >/dev/null 2>&1; then
