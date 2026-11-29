@@ -193,9 +193,17 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         slot = (void **)((char *)entry + hook->hook_offset);
         current_origin = READ_ONCE(*slot);
 
-        /* Do not replace another registered callback or break its restore. */
+        if (current_origin == hook->replacement) {
+            ret = -EALREADY;
+            goto out_unlock;
+        }
+
+        /* Never replace a callback already owned by another descriptor. */
         for (j = 0; j < ksu_lsm_hook_count; j++) {
-            if (ksu_lsm_hook_entries[j].hook->replacement == current_origin) {
+            struct ksu_lsm_hook *tracked = ksu_lsm_hook_entries[j].hook;
+
+            if (tracked->entry == entry && tracked->hook_offset == hook->hook_offset &&
+                tracked->replacement == current_origin) {
                 pr_err("lsm_hook: %s conflicts with an already tracked callback\n",
                        hook->head_name ?: "unknown");
                 ret = -EBUSY;
@@ -499,6 +507,11 @@ void __exit ksu_lsm_hook_exit(void)
         hooks[i] = ksu_lsm_hook_entries[i].hook;
     mutex_unlock(&ksu_lsm_hook_lock);
 
-    for (i = count - 1; i >= 0; i--)
-        ksu_lsm_unhook(hooks[i]);
+    for (i = count - 1; i >= 0; i--) {
+        int ret = ksu_lsm_unhook(hooks[i]);
+
+        if (ret)
+            pr_crit("lsm_hook: failed to restore %s during exit (%d); callback module lifetime remains pinned\n",
+                    hooks[i]->head_name ?: "unknown", ret);
+    }
 }
