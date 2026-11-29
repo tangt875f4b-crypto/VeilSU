@@ -63,7 +63,9 @@ fun ImmersiveStatusCardMaterial(
     val colors = MaterialTheme.colorScheme
     val hasBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val hasDynamicCard = state.dynamicHomeCardPath.isNotEmpty()
-    val showImage = hasDynamicCard || shouldShowHomeCardImage(
+    val hasDefaultCover = state.homeCardImagePath.isEmpty() &&
+        state.homeCardImageStyle == HomeCardImageStyle.BANNER
+    val showImage = hasDynamicCard || hasDefaultCover || shouldShowHomeCardImage(
         path = state.homeCardImagePath,
         hasCustomBackground = hasBackground,
         showWithoutBackground = state.showHomeCardImageWithoutBackground,
@@ -184,7 +186,10 @@ fun ImmersiveStatusCardMaterial(
                 } else {
                     AsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
-                            .data(File(state.homeCardImagePath))
+                            .data(
+                                state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let(::File)
+                                    ?: "file:///android_asset/veilsu-cover.svg"
+                            )
                             .crossfade(true)
                             .precision(Precision.EXACT)
                             .build(),
