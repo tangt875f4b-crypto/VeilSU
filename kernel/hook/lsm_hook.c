@@ -200,7 +200,13 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         unsigned long sym_size = 0;
 
         if (!kallsyms_lookup_size_offset(scalls_addr, &sym_size, NULL) ||
-            sym_size != sizeof(struct lsm_static_calls_table)) {
+            sym_size != sizeof(struct lsm_static_calls_table) ||
+            sizeof(struct lsm_static_calls_table) != 40320 ||
+            sizeof(struct lsm_static_call) != 32 ||
+            offsetof(struct lsm_static_call, hl) != 16 ||
+            offsetof(struct lsm_static_call, active) != 24 ||
+            sizeof(struct security_hook_list) != 24 ||
+            offsetof(struct security_hook_list, hook) != 8) {
             pr_err("lsm_hook: static_calls_table size mismatch (runtime=%lu build=%zu)\n",
                    sym_size, sizeof(struct lsm_static_calls_table));
             ret = -EOPNOTSUPP;
@@ -415,9 +421,21 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         goto out_unlock;
     }
 
+#ifdef MODULE
+    if (!try_module_get(THIS_MODULE)) {
+        ret = -ENODEV;
+        goto out_unlock;
+    }
+    hook->module_ref_held = true;
+#endif
+
     ret = ksu_lsm_hook_track(hook);
     if (ret) {
         pr_err("lsm_hook: too many hooks to track: %d\n", ret);
+#ifdef MODULE
+        hook->module_ref_held = false;
+        release_module = true;
+#endif
         goto out_unlock;
     }
 
