@@ -127,8 +127,6 @@ jobs:
       version_code: ${{ steps.version.outputs.version_code }}
     steps:
       - name: Checkout
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eux
           remote="https://github.com"
@@ -141,21 +139,15 @@ jobs:
           mkdir -p "$(dirname "$mirror")"
           # The host runner can reach GitHub. Seed the mirror for version calculation
           # and export a Git bundle for isolated DDK containers.
-          set +x
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           if [ ! -d "$mirror" ] || ! git --git-dir="$mirror" rev-parse --is-bare-repository >/dev/null 2>&1; then
             rm -rf "$mirror"
-            git -c "http.${remote}/.extraHeader=AUTHORIZATION: basic ${auth}" \
-              clone -q --mirror "${remote}/${GITHUB_REPOSITORY}.git" "$mirror"
+            git clone -q --mirror "${remote}/${GITHUB_REPOSITORY}.git" "$mirror"
           else
             git --git-dir="$mirror" remote set-url origin "${remote}/${GITHUB_REPOSITORY}.git"
-            git -c "http.${remote}/.extraHeader=AUTHORIZATION: basic ${auth}" \
-              --git-dir="$mirror" fetch -q --prune origin \
+            git --git-dir="$mirror" fetch -q --prune origin \
               "+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
           fi
-          git -c "http.${remote}/.extraHeader=AUTHORIZATION: basic ${auth}" \
-            --git-dir="$mirror" fetch -q origin "${GITHUB_REF}:${GITHUB_REF}"
-          set -x
+          git --git-dir="$mirror" fetch -q origin "${GITHUB_REF}:${GITHUB_REF}"
           git clone -q --shared --no-checkout "$mirror" .
           git checkout -q "${GITHUB_SHA}"
 
