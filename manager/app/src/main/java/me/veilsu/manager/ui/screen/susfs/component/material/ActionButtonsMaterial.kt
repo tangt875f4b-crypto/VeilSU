@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,12 +28,23 @@ fun BottomActionButtonsMaterial(
             onClick = onPrimaryClick,
             enabled = !isLoading && enabled,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text(primaryButtonText) }
+            shape = RoundedCornerShape(percent = 50),
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+            }
+            Text(primaryButtonText)
+        }
         if (secondaryButtonText != null && onSecondaryClick != null) {
             FilledTonalButton(
                 onClick = onSecondaryClick,
                 enabled = !isLoading && enabled,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = RoundedCornerShape(percent = 50),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = backgroundAwareColor(MaterialTheme.colorScheme.secondaryContainer),
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -53,6 +65,7 @@ fun ResetButtonMaterial(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        shape = RoundedCornerShape(percent = 50),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
