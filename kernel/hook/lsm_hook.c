@@ -120,7 +120,11 @@ static int ksu_lsm_hook_module_put_thread(void *unused)
         return -ENOSYS;
 
     sync_fn();
+#ifdef module_put_and_kthread_exit
+    module_put_and_kthread_exit(0);
+#else
     module_put_and_exit(0);
+#endif
 }
 
 static int ksu_lsm_hook_queue_module_put(void)
