@@ -553,72 +553,84 @@ private fun InactiveStatusCard(
     notInstalled: Boolean,
     onClick: () -> Unit,
 ) {
-    val coverPainter = rememberAsyncImagePainter(
-        model = ImageRequest.Builder(LocalContext.current)
-            .data("file:///android_asset/veilsu-cover.svg")
-            .crossfade(true)
-            .build(),
-        contentScale = ContentScale.Crop,
-    )
-
+    val colors = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth().drawPainterCover(coverPainter),
-        color = Color.Transparent,
-        contentColor = Color.White,
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer,
         shape = HeroShape,
         onClick = onClick,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(Color.Black.copy(alpha = 0.24f))
-            )
-            Column(
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 188.dp)
+        ) {
+            val compact = maxWidth < 360.dp
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .drawBehind { drawDashedBorder(Color.White.copy(alpha = 0.55f)) }
-                    .heightIn(min = 188.dp)
-                    .padding(22.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                    .padding(start = if (compact) 18.dp else 22.dp, top = 20.dp, bottom = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        imageVector = if (notInstalled) Icons.Rounded.Warning else Icons.Rounded.Block,
-                        contentDescription = null,
-                        tint = Color(0xFFFFC2D2),
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (notInstalled) Icons.Rounded.Warning else Icons.Rounded.Block,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = if (notInstalled) {
+                                customText(CustomTextKey.HOME_STATUS_INSTALL_HINT)
+                            } else {
+                                stringResource(R.string.home_unsupported_reason)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onPrimaryContainer.copy(alpha = 0.82f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
-                        text = if (notInstalled) {
-                            customText(CustomTextKey.HOME_STATUS_INSTALL_HINT)
-                        } else {
-                            stringResource(R.string.home_unsupported_reason)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFFFD8E2),
+                        text = stringResource(if (notInstalled) R.string.home_not_installed else R.string.home_unsupported),
+                        style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-                Text(
-                    text = stringResource(if (notInstalled) R.string.home_not_installed else R.string.home_unsupported),
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Black,
-                )
-                if (notInstalled) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillButton(onClick = actions.onInstallClick) {
-                            Text(customText(CustomTextKey.HOME_BTN_INSTALL))
-                        }
-                        if (state.isSELinuxPermissive) {
-                            PillOutlinedButton(onClick = actions.onJailbreakClick) {
-                                Text(stringResource(R.string.home_jailbreak))
+                    if (notInstalled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillButton(onClick = actions.onInstallClick) {
+                                Text(customText(CustomTextKey.HOME_BTN_INSTALL))
+                            }
+                            if (state.isSELinuxPermissive) {
+                                PillOutlinedButton(onClick = actions.onJailbreakClick) {
+                                    Text(stringResource(R.string.home_jailbreak))
+                                }
                             }
                         }
                     }
                 }
+                coil.compose.AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data("file:///android_asset/veilsu-cover.svg")
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .weight(0.9f)
+                        .heightIn(min = 136.dp, max = 168.dp)
+                        .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)),
+                )
             }
         }
     }

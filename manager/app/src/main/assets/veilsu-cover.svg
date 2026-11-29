@@ -41,4 +41,14 @@
  <path d="M300 150c-26-38-65-3-36 24-42 1-33 49 8 42-1 42 53 42 54 0 37 8 49-39 8-43 30-30-10-62-34-23z" fill="#efb5d5"/>
 </g>
 <g fill="#b49acb" opacity=".8"><circle cx="860" cy="560" r="8"/><circle cx="910" cy="610" r="5"/><circle cx="700" cy="130" r="6"/><circle cx="1120" cy="320" r="7"/></g>
+
+<!-- Small white-cat companion: a restrained nod to the VeilSU mascot. -->
+<g transform="translate(900 470)">
+ <ellipse cx="92" cy="118" rx="78" ry="66" fill="#fff" stroke="#e6d9f3" stroke-width="7"/>
+ <path d="M28 78L24 8Q25-4 39 8L78 49M110 49L151 8Q166-3 165 13L157 83" fill="#fff" stroke="#e6d9f3" stroke-width="7" stroke-linejoin="round"/>
+ <path d="M47 107q12 12 24 0M111 107q12 12 24 0" fill="none" stroke="#65536e" stroke-width="7" stroke-linecap="round"/>
+ <path d="M83 126q9 12 18 0" fill="none" stroke="#d58ca8" stroke-width="7" stroke-linecap="round"/>
+ <path d="M87 148q-24 18-42 2m53-2q24 18 42 2" fill="none" stroke="#c8b4df" stroke-width="6" stroke-linecap="round"/>
+ <path d="M83 37q9-17 18 0q-9 16-18 0z" fill="#c5a7e7"/>
+</g>
 </svg>
