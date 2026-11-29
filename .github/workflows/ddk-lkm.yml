@@ -130,6 +130,14 @@ jobs:
           ci_artifact_put "aarch64-${KMI}-lkm" \
             "${GITHUB_WORKSPACE}/out/aarch64/${KMI}_kernelsu.ko"
 
+      - name: Publish ARM64 KMI output
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernelsu-${{ inputs.kmi }}-arm64
+          path: out/aarch64/${{ inputs.kmi }}_kernelsu.ko
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Build kernelsu.ko for x64
         run: |
           set -eux
