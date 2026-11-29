@@ -42,7 +42,8 @@ jobs:
           # Fetch the event ref (including refs/pull/<n>/merge) directly from
           # GitHub; this check does not need the shared Forgejo build mirror.
           set +x
-          git -c "http.${remote}/.extraHeader=Authorization: token ${TOKEN}" \
+          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c "http.${remote}/.extraHeader=AUTHORIZATION: basic ${auth}" \
             fetch -q --depth 1 origin "${GITHUB_REF}"
           set -x
           git checkout -q "${GITHUB_SHA}"
