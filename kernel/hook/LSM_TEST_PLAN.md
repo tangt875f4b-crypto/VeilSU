@@ -48,3 +48,20 @@ The Kprobes dependency can be removed only when:
 - syscall dispatch behavior is covered by an appropriate mechanism (not assumed to be an LSM event);
 - no Kprobe symbols or CONFIG_KPROBES compile-time requirements remain in the enabled build;
 - build and runtime regression tests pass.
+
+
+## Additional teardown tests (2026-11-29)
+
+- Confirm the runtime static-call symbol size exactly matches the compile-time table size; a missing or mismatched size must reject registration.
+- Confirm the OnePlus 15 BTF geometry gate: table 40,320 bytes, member 160 bytes, static-call entry 32 bytes, hook-list 24 bytes, and measured field offsets.
+- Confirm non-zero 6.12+ offsets are rejected without writing any slot.
+- Confirm a slot owned by another tracked descriptor is rejected with `-EBUSY`; a replacement already installed returns `-EALREADY`.
+- Confirm unhook refuses to overwrite a callback slot changed by another actor.
+- Confirm `synchronize_rcu_tasks` is resolved before detaching; if unavailable, the callback remains installed and the module pin remains held.
+- Confirm the first grace period completes before feature-owned callback data is released.
+- Confirm module-reference release is deferred to a kthread and the second tasks-RCU grace period completes before `module_put_and_exit()`.
+- Inject kthread creation failure during release: callback must remain detached/quiescent, module reference must remain held, and a later retry must be able to complete release.
+- Exercise partial SELinux hide initialization and teardown: a failed unhook/restore must preserve the enabled/running state and must not free backup policy or fake-status data.
+- Verify that force unload is not part of the supported test matrix.
+
+These tests remain pending until CI and device execution are available.
