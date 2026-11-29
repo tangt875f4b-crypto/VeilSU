@@ -512,7 +512,7 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
 }
 
 static void hook_selinux_status_open();
-static void ksu_selinux_hide_unhook();
+static int ksu_selinux_hide_unhook(void);
 static int ksu_selinux_hide_enable()
 {
     int ret;
