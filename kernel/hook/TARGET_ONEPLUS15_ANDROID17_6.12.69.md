@@ -144,3 +144,36 @@ The BTF C dump also shows `struct lsm_static_calls_table` members as arrays of f
 Important consequence for the existing >= 6.12 adapter: it currently reads `lsm_active_cnt` and uses that value as `lsm_max_cnt`, i.e. as the stride for flattening/indexing the table. The runtime active LSM name list has six entries, but that list count is not proof that the BTF array dimension is six. The observed BTF dimension is five. The adapter must not use `lsm_active_cnt` as the array stride unless the exact target kernel source proves that the variable has the same meaning and value as the compile-time array dimension. This is now a concrete high-priority audit item.
 
 The C-format BTF output does not show member byte offsets or the runtime value stored in `lsm_active_cnt`. Those remain unverified. Request a raw-format BTF excerpt for exact member offsets/type metadata; do not ask the user to dereference hidden kernel addresses or write to kernel memory.
+
+
+### Raw BTF byte offsets (2026-11-29)
+
+The device's raw BTF dump reports:
+
+```text
+STRUCT 'security_hook_list' size=24 vlen=3
+  'scalls' bits_offset=0
+  'hook' bits_offset=64
+  'lsmid' bits_offset=128
+STRUCT 'lsm_static_call' size=32 vlen=4
+  'key' bits_offset=0
+  'trampoline' bits_offset=64
+  'hl' bits_offset=128
+  'active' bits_offset=192
+```
+
+Converted from bit offsets to byte offsets:
+
+| Type | Member | Byte offset |
+|---|---|---:|
+| `security_hook_list` | `scalls` | 0 |
+| `security_hook_list` | `hook` | 8 |
+| `security_hook_list` | `lsmid` | 16 |
+| `lsm_static_call` | `key` | 0 |
+| `lsm_static_call` | `trampoline` | 8 |
+| `lsm_static_call` | `hl` | 16 |
+| `lsm_static_call` | `active` | 24 |
+
+The reported sizes are 24 bytes and 32 bytes respectively. These BTF facts validate the member ordering and offsets for these two types in the running kernel's BTF. They do not by themselves validate the module's compile-time headers, every hook union member offset, the static-call table's full size, or runtime update/unload safety.
+
+The grep output did not include a `VAR 'lsm_active_cnt'` record. Its absence from this filtered output is not proof the variable is absent from the kernel; the variable may not be represented in this BTF or the grep pattern may not match its encoding. Its runtime value and semantic relationship to the table's fixed per-hook array dimension remain unverified.
