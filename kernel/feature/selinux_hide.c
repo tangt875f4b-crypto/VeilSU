@@ -576,6 +576,8 @@ static int ksu_selinux_hide_enable()
         goto unhook;
     }
 
+    /* Install the remaining module-owned callback only after LSM pins exist. */
+    hook_selinux_status_open();
     return 0;
 
 unhook:
@@ -629,6 +631,11 @@ static int ksu_selinux_hide_unhook()
         }
         orig_sel_open_handle_status = NULL;
     }
+
+    /* The status-open callback is separate from the LSM table; wait for it too. */
+    ret = ksu_lsm_unhook(&selinux_inode_setxattr_hook);
+    if (ret)
+        return ret;
 
     /* All feature-owned callbacks are now detached; release their module pins. */
     ret = ksu_lsm_hook_release(&selinux_inode_setxattr_hook);
@@ -738,7 +745,7 @@ void __init ksu_selinux_hide_init()
     } else {
         static_key_enable(&fake_status_initialize_key.key);
     }
-    hook_selinux_status_open();
+
 }
 
 void __exit ksu_selinux_hide_exit()
