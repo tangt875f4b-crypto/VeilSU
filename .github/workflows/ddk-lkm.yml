@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/ylarod/ddk-min:${{ inputs.kmi }}-${{ inputs.ddk_release }}
-      options: --privileged
+      options: --privileged -v /ci:/ci
     env:
       KMI: ${{ inputs.kmi }}
       PACKAGE_NAME: ${{ inputs.package_name }}
