@@ -1,8 +1,7 @@
 name: Build LKM for KernelSU
 
-# Self-hosted runner variant. This file only fans the matrix out to ddk-lkm.yml,
-# which is a reusable workflow in the same repository, so it needs no rewrite:
-# local `uses:` never reaches github.com.
+# Fan the KMI matrix out to ddk-lkm.yml. Source and compiled module artifacts
+# cross job boundaries through the GitHub Actions artifact service.
 on:
   workflow_call:
     inputs:
