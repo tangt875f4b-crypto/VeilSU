@@ -177,3 +177,31 @@ Converted from bit offsets to byte offsets:
 The reported sizes are 24 bytes and 32 bytes respectively. These BTF facts validate the member ordering and offsets for these two types in the running kernel's BTF. They do not by themselves validate the module's compile-time headers, every hook union member offset, the static-call table's full size, or runtime update/unload safety.
 
 The grep output did not include a `VAR 'lsm_active_cnt'` record. Its absence from this filtered output is not proof the variable is absent from the kernel; the variable may not be represented in this BTF or the grep pattern may not match its encoding. Its runtime value and semantic relationship to the table's fixed per-hook array dimension remain unverified.
+
+
+### Raw BTF static-call table dimensions (2026-11-29)
+
+A further raw BTF query returned:
+
+```text
+STRUCT 'lsm_static_calls_table' size=40320 vlen=252
+  'binder_set_context_mgr' bits_offset=0
+  'binder_transaction' bits_offset=1280
+  'binder_transfer_binder' bits_offset=2560
+  'binder_transfer_file' bits_offset=3840
+  'ptrace_access_check' bits_offset=5120
+  'ptrace_traceme' bits_offset=6400
+  'capget' bits_offset=7680
+  'capset' bits_offset=8960
+  'capable' bits_offset=10240
+```
+
+Together with the previously observed BTF declaration of each member as `struct lsm_static_call[5]` and `sizeof(struct lsm_static_call) == 32`:
+
+- Each hook member occupies 5 × 32 = 160 bytes = 1280 bits.
+- The `capable` member begins at bit offset 10240, i.e. byte offset 1280, matching nine preceding 160-byte members.
+- The full table size is 40320 bytes; 40320 / 160 = 252 hook members, consistent with `vlen=252`.
+
+This independently confirms that the table's per-hook array stride is five entries (160 bytes per hook member), not the runtime active-LSM name count. The adapter must use the actual BTF/source-defined array dimension and must not substitute `lsm_active_cnt` without proving its exact semantics.
+
+The query still produced no `VAR 'lsm_active_cnt'` record. The symbol name was visible in `/proc/kallsyms`, but its BTF variable record/runtime value remain unverified. No attempt should be made to infer or read its value by dereferencing a zeroed kallsyms address.
