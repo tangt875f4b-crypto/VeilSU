@@ -97,3 +97,25 @@ No Kprobes configuration dependency should be removed before the remaining consu
 ## First target platform
 
 The first bring-up target is documented in [TARGET_ONEPLUS15_ANDROID17_6.12.69.md](TARGET_ONEPLUS15_ANDROID17_6.12.69.md). Android 17 does not imply the android17-6.18 KMI: this device reports 6.12.69, so the exact vendor kernel source/configuration must be identified before building or patching runtime hook internals.
+
+
+## 6.12 runtime adapter audit notes
+
+The current `kernel/hook/lsm_hook.c` implementation has additional source-level risks that must be resolved before a live-device test. These are code-review findings, not claims that a runtime failure has already been observed:
+
+- If `lsm_active_cnt` cannot be resolved, the code retains the hard-coded fallback value `5` and continues deriving the table geometry. This is not fail-closed behavior.
+- If `kallsyms_lookup_size_offset()` fails, the code logs the failure but retains the initial `sizeof(struct lsm_static_calls_table)` value and continues. The resulting scan range is not proven to describe the actual table.
+- The `hook->offset` path selects a different static-call entry but does not verify that the selected slot still contains the expected target callback before patching it. A layout or indexing mismatch could therefore overwrite an unrelated callback.
+- The code derives table indexing from `lsm_max_cnt` and the flattened static-call table geometry. The runtime `/sys/kernel/security/lsm` list is useful evidence, but its item count must not be substituted for the internal table count without checking the exact target kernel implementation.
+- `ksu_lsm_hook_update_scall()` wraps `__static_call_update()`, which is invoked as a void operation, and then returns zero. The caller's static-call-update failure/rollback branch therefore does not currently provide a meaningful failure signal.
+- On unhook, a callback restore failure leaves the hook installed. `ksu_lsm_hook_exit()` calls the void unhook function and cannot propagate a restore failure to prevent module teardown. This violates the requirement that module code must not be released while a live callback can still point into it.
+- The fixed 16-entry tracking array remains a hard capacity limit. It must be sized or managed explicitly, and capacity exhaustion must be handled before any callback is published.
+
+Required remediation before Gate 2/3:
+1. Resolve and validate the exact static-call table symbol, size, active-count metadata, entry layout, and callback member offset; abort registration on any missing or inconsistent evidence.
+2. Validate the selected target slot's current value immediately before patching, including the offset-selected slot.
+3. Make registration and teardown state explicit, and provide a teardown result that can prevent unsafe module unload if any callback cannot be restored.
+4. Rework the static-call update sequence around the actual target kernel API and its synchronization semantics; do not retain a synthetic error path that cannot report failure.
+5. Add tests for missing symbols, incorrect table size/count, invalid offsets, unrelated selected callbacks, partial registration, concurrent invocation, and failed restore.
+
+No runtime patch should be attempted on the OnePlus 15 until these checks are implemented and validated against its exact kernel source and generated build artifacts.
