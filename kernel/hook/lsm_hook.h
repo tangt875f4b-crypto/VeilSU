@@ -30,6 +30,7 @@ struct ksu_lsm_hook {
     void *original;
     struct security_hook_list *entry;
     bool module_ref_held;
+    bool callback_detached;
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
     struct lsm_static_call *scall;
 #else
