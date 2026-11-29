@@ -130,6 +130,11 @@ jobs:
           set -eux
           remote="https://git.zako.shirkneko.top:20004"
           mirror="/ci/repo-cache/${GITHUB_REPOSITORY}.git"
+          # The runner mounts /ci as root-owned; prepare writable shared cache
+          # and run-artifact directories before the unprivileged checkout.
+          sudo mkdir -p /ci/repo-cache "/ci/runs/${GITHUB_RUN_ID}"
+          sudo chown -R "$(id -u):$(id -g)" /ci/repo-cache
+          sudo chown "$(id -u):$(id -g)" "/ci/runs/${GITHUB_RUN_ID}"
           mkdir -p "$(dirname "$mirror")"
           if [ ! -d "$mirror" ]; then
             # The token must not appear in the trace of `set -x`.
