@@ -428,6 +428,7 @@ dependencies {
     implementation(libs.xz)
     implementation(libs.protobuf.kotlin.lite)
     implementation(libs.coil.compose)
+    implementation(libs.coil.svg)
 
     testImplementation(libs.junit)
 }
