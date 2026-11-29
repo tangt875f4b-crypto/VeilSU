@@ -205,3 +205,17 @@ Together with the previously observed BTF declaration of each member as `struct 
 This independently confirms that the table's per-hook array stride is five entries (160 bytes per hook member), not the runtime active-LSM name count. The adapter must use the actual BTF/source-defined array dimension and must not substitute `lsm_active_cnt` without proving its exact semantics.
 
 The query still produced no `VAR 'lsm_active_cnt'` record. The symbol name was visible in `/proc/kallsyms`, but its BTF variable record/runtime value remain unverified. No attempt should be made to infer or read its value by dereferencing a zeroed kallsyms address.
+
+
+## Source-hardening status — 2026-11-29
+
+The branch now includes a fail-closed implementation pass based on the BTF measurements above:
+
+- 6.12+ scanning is restricted to the descriptor's hook member; the old guessed `lsm_active_cnt` stride is removed.
+- Registration requires the runtime symbol size and compile-time struct geometry to match the OnePlus 15 measurements (40,320-byte table, five 32-byte entries per member, and the recorded field offsets).
+- `hook->offset != 0` is rejected for 6.12+ pending a separate verified design.
+- Callback ownership conflicts and unexpected slot changes are rejected rather than overwritten.
+- SELinux teardown now checks unhook/restore results and preserves feature state when rollback or teardown is incomplete.
+- LSM detach/quiescence and final module-reference release are separate operations; the final reference is released from a deferred kthread only after task-based grace periods.
+
+**Not yet verified:** CI compilation, DDK symbol availability, resolver behavior on the device, CFI acceptance of the task-GP function pointer, runtime attach/detach, and boot/runtime stability. The implementation must not be installed on the OnePlus 15 until those gates pass.
