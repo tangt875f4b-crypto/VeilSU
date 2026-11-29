@@ -5,6 +5,8 @@
 #include <linux/lsm_hooks.h>
 #include <linux/mutex.h>
 #include <linux/module.h>
+#include <linux/kthread.h>
+#include <linux/err.h>
 #include <linux/rcupdate.h>
 #include <linux/string.h>
 
@@ -86,6 +88,49 @@ static int ksu_lsm_hook_update_scall(struct lsm_static_call *scall, void *value)
 }
 #endif
 
+typedef void (*ksu_synchronize_rcu_tasks_t)(void);
+
+static ksu_synchronize_rcu_tasks_t ksu_lsm_hook_get_tasks_sync(void)
+{
+    static ksu_synchronize_rcu_tasks_t sync_fn;
+    unsigned long addr;
+
+    if (sync_fn)
+        return sync_fn;
+
+    addr = find_kernel_symbol_exact("synchronize_rcu_tasks");
+    if (!addr)
+        return NULL;
+
+    sync_fn = (ksu_synchronize_rcu_tasks_t)addr;
+    return sync_fn;
+}
+
+#ifdef MODULE
+/*
+ * The callback grace period is completed by the caller before this thread is
+ * queued. This second tasks-RCU grace period waits for the unhook caller itself
+ * to leave module text before dropping the final module reference.
+ */
+static int ksu_lsm_hook_module_put_thread(void *unused)
+{
+    ksu_synchronize_rcu_tasks_t sync_fn = ksu_lsm_hook_get_tasks_sync();
+
+    if (!sync_fn)
+        return -ENOSYS;
+
+    sync_fn();
+    module_put_and_exit(0);
+}
+
+static int ksu_lsm_hook_queue_module_put(void)
+{
+    struct task_struct *task = kthread_run(ksu_lsm_hook_module_put_thread, NULL, "ksu_lsm_put");
+
+    return IS_ERR(task) ? PTR_ERR(task) : 0;
+}
+#endif
+
 int ksu_lsm_hook(struct ksu_lsm_hook *hook)
 {
     int ret = 0;
@@ -114,7 +159,7 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
 
     mutex_lock(&ksu_lsm_hook_lock);
 
-    if (hook->entry) {
+    if (hook->entry || hook->callback_detached || hook->module_ref_held) {
         ret = -EALREADY;
         goto out_unlock;
     }
@@ -397,14 +442,22 @@ out_untrack:
 
 out_unlock:
     mutex_unlock(&ksu_lsm_hook_lock);
-    if (release_module)
-        module_put(THIS_MODULE);
+#ifdef MODULE
+    if (release_module) {
+        int put_ret = ksu_lsm_hook_queue_module_put();
+
+        if (put_ret)
+            pr_crit("lsm_hook: could not defer module reference release (%d); module remains pinned\n",
+                    put_ret);
+    }
+#endif
     return ret;
 }
 
 int ksu_lsm_unhook(struct ksu_lsm_hook *hook)
 {
-    void **slot;
+    void **slot = NULL;
+    ksu_synchronize_rcu_tasks_t sync_fn;
     bool release_module = false;
     int ret = 0;
 
@@ -413,70 +466,117 @@ int ksu_lsm_unhook(struct ksu_lsm_hook *hook)
 
     mutex_lock(&ksu_lsm_hook_lock);
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
-    if (!hook->entry || !hook->scall) {
-#else
-    if (!hook->entry) {
-#endif
+    if (!hook->entry && !hook->callback_detached) {
         mutex_unlock(&ksu_lsm_hook_lock);
         return 0;
     }
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
-    slot = (void **)((char *)hook->entry + hook->hook_offset);
-    if (READ_ONCE(*slot) != hook->replacement) {
-        pr_err("lsm_hook: refusing to restore %s: callback slot changed unexpectedly\n",
-               hook->head_name ?: "unknown");
+    /*
+     * LSM callbacks are task-context hooks in this adapter. A normal RCU grace
+     * period alone does not prove that a task which already entered a callback
+     * has returned from module text.
+     */
+    sync_fn = ksu_lsm_hook_get_tasks_sync();
+    if (!sync_fn) {
+        pr_err("lsm_hook: synchronize_rcu_tasks unavailable; refusing unsafe unhook\n");
         mutex_unlock(&ksu_lsm_hook_lock);
-        return -EBUSY;
+        return -EOPNOTSUPP;
     }
-#else
-    if (hook->entry == &hook->list) {
-        slot = (void **)&hook->list.head->first;
-        pr_info("unhook patch head->first\n");
-    } else {
+
+    if (!hook->callback_detached) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        if (!hook->entry || !hook->scall || !hook->scall->key ||
+            !hook->scall->trampoline || !hook->scall->active) {
+            mutex_unlock(&ksu_lsm_hook_lock);
+            return -EINVAL;
+        }
         slot = (void **)((char *)hook->entry + hook->hook_offset);
-        pr_info("unhook patch slot\n");
-    }
+        if (READ_ONCE(*slot) != hook->replacement) {
+            pr_err("lsm_hook: refusing to restore %s: callback slot changed unexpectedly\n",
+                   hook->head_name ?: "unknown");
+            mutex_unlock(&ksu_lsm_hook_lock);
+            return -EBUSY;
+        }
+#else
+        if (!hook->entry) {
+            mutex_unlock(&ksu_lsm_hook_lock);
+            return -EINVAL;
+        }
+        if (hook->entry == &hook->list) {
+            slot = (void **)&hook->list.head->first;
+            pr_info("unhook patch head->first\n");
+        } else {
+            slot = (void **)((char *)hook->entry + hook->hook_offset);
+            if (READ_ONCE(*slot) != hook->replacement) {
+                mutex_unlock(&ksu_lsm_hook_lock);
+                return -EBUSY;
+            }
+            pr_info("unhook patch slot\n");
+        }
 #endif
 
-    ret = ksu_lsm_hook_patch_slot(slot, hook->original);
-    if (ret) {
-        pr_err("lsm_hook: failed to restore %s: %d\n", hook->head_name ?: "unknown", ret);
-        mutex_unlock(&ksu_lsm_hook_lock);
-        return ret;
-    }
+        ret = ksu_lsm_hook_patch_slot(slot, hook->original);
+        if (ret) {
+            pr_err("lsm_hook: failed to restore %s: %d\n", hook->head_name ?: "unknown", ret);
+            mutex_unlock(&ksu_lsm_hook_lock);
+            return ret;
+        }
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
-    ret = ksu_lsm_hook_update_scall(hook->scall, hook->original);
-    if (ret) {
-        int rollback_ret = ksu_lsm_hook_patch_slot(slot, hook->replacement);
+        ret = ksu_lsm_hook_update_scall(hook->scall, hook->original);
+        if (ret) {
+            int rollback_ret = ksu_lsm_hook_patch_slot(slot, hook->replacement);
 
-        if (rollback_ret)
-            pr_err("lsm_hook: failed to reapply %s after restore error: %d\n",
-                   hook->head_name ?: "unknown", rollback_ret);
-        mutex_unlock(&ksu_lsm_hook_lock);
-        return ret;
+            if (rollback_ret)
+                pr_err("lsm_hook: failed to reapply %s after restore error: %d\n",
+                       hook->head_name ?: "unknown", rollback_ret);
+            mutex_unlock(&ksu_lsm_hook_lock);
+            return ret;
+        }
+        if (!hook->original)
+            static_branch_disable(hook->scall->active);
+#endif
+        hook->callback_detached = true;
     }
-    if (!hook->original)
-        static_branch_disable(hook->scall->active);
+
+    /*
+     * Wait synchronously for pre-existing task-context callbacks. The current
+     * unhooking task is not a callback and is excluded by the tasks-RCU GP.
+     */
+    synchronize_rcu();
+    sync_fn();
+
+#ifdef MODULE
+    if (hook->module_ref_held) {
+        ret = ksu_lsm_hook_queue_module_put();
+        if (ret) {
+            /*
+             * The callback is already detached and quiescent, so caller-owned
+             * data may be released. Keep the self-reference and tracking entry
+             * so a later unhook attempt can retry the deferred release.
+             */
+            pr_crit("lsm_hook: callback %s is quiescent but module pin release could not be queued (%d)\n",
+                    hook->head_name ?: "unknown", ret);
+            mutex_unlock(&ksu_lsm_hook_lock);
+            return 0;
+        }
+        release_module = true; /* Reference ownership moved to the kthread. */
+        hook->module_ref_held = false;
+    }
 #endif
 
-    synchronize_rcu();
-    pr_info("lsm_hook: restored %s hook slot %px to %px\n",
-            hook->head_name ?: "unknown", slot, hook->original);
+    pr_info("lsm_hook: restored %s hook slot to %px\n",
+            hook->head_name ?: "unknown", hook->original);
     ksu_lsm_hook_untrack(hook);
     hook->entry = NULL;
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
     hook->scall = NULL;
 #endif
-    release_module = hook->module_ref_held;
-    hook->module_ref_held = false;
+    hook->callback_detached = false;
     mutex_unlock(&ksu_lsm_hook_lock);
 
-    /* Drop the self-reference only after this module's code has stopped executing. */
-    if (release_module)
-        module_put(THIS_MODULE);
+    /* release_module is intentionally not module_put()'d here. */
+    (void)release_module;
     return 0;
 }
 
