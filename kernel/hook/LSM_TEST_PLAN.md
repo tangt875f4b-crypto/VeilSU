@@ -65,3 +65,6 @@ The Kprobes dependency can be removed only when:
 - Verify that force unload is not part of the supported test matrix.
 
 These tests remain pending until CI and device execution are available.
+
+- Verify `sel_handle_status_ops.open` is installed only after both LSM registrations have pinned the module, restored before pin release, and followed by a tasks-RCU grace period.
+- Verify module initialization with the feature disabled leaves no SELinux status-open function pointer targeting module text.
