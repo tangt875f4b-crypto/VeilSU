@@ -32,20 +32,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eux
           remote="https://github.com"
           git init -q .
           git remote add origin "${remote}/${GITHUB_REPOSITORY}.git"
           # Fetch the event ref (including refs/pull/<n>/merge) directly from
-          # GitHub; this check does not need the shared Forgejo build mirror.
-          set +x
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          git -c "http.${remote}/.extraHeader=AUTHORIZATION: basic ${auth}" \
-            fetch -q --depth 1 origin "${GITHUB_REF}"
-          set -x
+          # the public GitHub repository; no shared build mirror is required.
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
           git checkout -q "${GITHUB_SHA}"
 
       - name: Check toolchain
