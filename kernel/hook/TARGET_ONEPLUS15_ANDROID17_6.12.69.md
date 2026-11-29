@@ -118,3 +118,29 @@ Interpretation and limits:
 - `/sys/kernel/btf/vmlinux` exists and is 7,161,976 bytes. This establishes that kernel BTF data is exposed, but does not yet establish that the required type/member information is present or matches the module's compile-time headers.
 
 Next validation should inspect `kptr_restrict`, whether `bpftool` is available, and whether BTF can provide the exact `lsm_static_calls_table`, `lsm_static_call`, and `security_hook_list` layouts. No runtime patching should be attempted based on symbol names alone.
+
+
+## BTF structure inspection (2026-11-29)
+
+The device's `bpftool btf dump file /sys/kernel/btf/vmlinux format c` output exposes these definitions:
+
+```c
+struct security_hook_list {
+        struct lsm_static_call *scalls;
+        union security_list_options hook;
+        const struct lsm_id *lsmid;
+};
+
+struct lsm_static_call {
+        struct static_call_key *key;
+        void *trampoline;
+        struct security_hook_list *hl;
+        struct static_key_false *active;
+};
+```
+
+The BTF C dump also shows `struct lsm_static_calls_table` members as arrays of five `struct lsm_static_call` entries (for example `binder_set_context_mgr[5]`, `binder_transaction[5]`, and `capable[5]`). This is direct target-kernel type evidence that the per-hook static-call array dimension is five.
+
+Important consequence for the existing >= 6.12 adapter: it currently reads `lsm_active_cnt` and uses that value as `lsm_max_cnt`, i.e. as the stride for flattening/indexing the table. The runtime active LSM name list has six entries, but that list count is not proof that the BTF array dimension is six. The observed BTF dimension is five. The adapter must not use `lsm_active_cnt` as the array stride unless the exact target kernel source proves that the variable has the same meaning and value as the compile-time array dimension. This is now a concrete high-priority audit item.
+
+The C-format BTF output does not show member byte offsets or the runtime value stored in `lsm_active_cnt`. Those remain unverified. Request a raw-format BTF excerpt for exact member offsets/type metadata; do not ask the user to dereference hidden kernel addresses or write to kernel memory.
