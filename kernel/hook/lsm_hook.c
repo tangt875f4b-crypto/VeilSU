@@ -261,6 +261,12 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         entry = READ_ONCE(scall->hl);
         if (!entry)
             continue;
+        if (READ_ONCE(entry->scalls) != scalls) {
+            pr_err("lsm_hook: hook-list back-pointer mismatch for %s\n",
+                   hook->head_name ?: "unknown");
+            ret = -EINVAL;
+            goto out_unlock;
+        }
 
         slot = (void **)((char *)entry + hook->hook_offset);
         current_origin = READ_ONCE(*slot);
