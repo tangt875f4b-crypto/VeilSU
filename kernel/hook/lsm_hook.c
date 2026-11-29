@@ -125,8 +125,12 @@ static int ksu_lsm_hook_module_put_thread(void *unused)
 
 static int ksu_lsm_hook_queue_module_put(void)
 {
-    struct task_struct *task = kthread_run(ksu_lsm_hook_module_put_thread, NULL, "ksu_lsm_put");
+    struct task_struct *task;
 
+    if (!ksu_lsm_hook_get_tasks_sync())
+        return -EOPNOTSUPP;
+
+    task = kthread_run(ksu_lsm_hook_module_put_thread, NULL, "ksu_lsm_put");
     return IS_ERR(task) ? PTR_ERR(task) : 0;
 }
 #endif
