@@ -35,6 +35,7 @@ on:
 jobs:
   build-lkm:
     strategy:
+      max-parallel: 4
       matrix:
         kmi:
           - android12-5.10
