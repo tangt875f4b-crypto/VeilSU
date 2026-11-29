@@ -141,15 +141,16 @@ jobs:
           # The host runner can reach GitHub. Seed the shared mirror here so
           # isolated DDK containers only need local /ci access.
           set +x
+          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           if [ ! -d "$mirror" ]; then
-            git -c "http.${remote}/.extraHeader=Authorization: token ${TOKEN}" \
+            git -c "http.${remote}/.extraHeader=AUTHORIZATION: basic ${auth}" \
               clone -q --mirror "${remote}/${GITHUB_REPOSITORY}.git" "$mirror"
           else
-            git -c "http.${remote}/.extraHeader=Authorization: token ${TOKEN}" \
+            git -c "http.${remote}/.extraHeader=AUTHORIZATION: basic ${auth}" \
               --git-dir="$mirror" fetch -q --prune origin \
               "+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
           fi
-          git -c "http.${remote}/.extraHeader=Authorization: token ${TOKEN}" \
+          git -c "http.${remote}/.extraHeader=AUTHORIZATION: basic ${auth}" \
             --git-dir="$mirror" fetch -q origin "${GITHUB_REF}:${GITHUB_REF}"
           set -x
           git clone -q --shared --no-checkout "$mirror" .
