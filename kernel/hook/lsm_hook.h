@@ -23,10 +23,12 @@ struct ksu_lsm_hook {
     const char *head_name;
     const char *target_name;
     size_t head_offset;
+    size_t head_size;
     size_t hook_offset;
     void *replacement;
     void *original;
     struct security_hook_list *entry;
+    bool module_ref_held;
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
     struct lsm_static_call *scall;
 #else
@@ -45,6 +47,7 @@ struct ksu_lsm_hook {
         .head_name = #member,                                                                                          \
         .target_name = target_symbol,                                                                                  \
         .head_offset = offsetof(KSU_LSM_HOOK_HEADS_TYPE, member),                                                      \
+        .head_size = sizeof(((KSU_LSM_HOOK_HEADS_TYPE *)0)->member),                                                   \
         .hook_offset = offsetof(struct security_hook_list, hook.member),                                               \
         .replacement = (void *)(replacement_fn),                                                                       \
         .offset = off,                                                                                                 \
@@ -64,7 +67,7 @@ struct ksu_lsm_hook {
  * arbitrary late registration from an LKM.
  */
 int ksu_lsm_hook(struct ksu_lsm_hook *hook);
-void ksu_lsm_unhook(struct ksu_lsm_hook *hook);
+int ksu_lsm_unhook(struct ksu_lsm_hook *hook);
 
 /*
  * Compatibility aliases retained for existing call sites. These currently
@@ -72,7 +75,7 @@ void ksu_lsm_unhook(struct ksu_lsm_hook *hook);
  * programs and do not provide a distinct BPF chaining backend.
  */
 int ksu_register_lsm_hook(struct ksu_lsm_hook *hook);
-void ksu_unregister_lsm_hook(struct ksu_lsm_hook *hook);
+int ksu_unregister_lsm_hook(struct ksu_lsm_hook *hook);
 
 /* Initialize tracking and restore tracked callbacks during subsystem exit. */
 void ksu_lsm_hook_init(void);
