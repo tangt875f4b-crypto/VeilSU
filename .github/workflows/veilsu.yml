@@ -52,6 +52,7 @@ on:
       - "repack_apk.py"
       - "split_apk_by_arch.py"
       - "verify-split.sh"
+      
   workflow_dispatch:
 
 permissions:
