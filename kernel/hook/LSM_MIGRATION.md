@@ -119,3 +119,33 @@ Required remediation before Gate 2/3:
 5. Add tests for missing symbols, incorrect table size/count, invalid offsets, unrelated selected callbacks, partial registration, concurrent invocation, and failed restore.
 
 No runtime patch should be attempted on the OnePlus 15 until these checks are implemented and validated against its exact kernel source and generated build artifacts.
+
+
+## Implementation update — 2026-11-29
+
+The first source-hardening pass is now present on `audit/lsm-hook-migration`. This is source-level work only; it is **not yet build- or device-validated**.
+
+### 6.12+ measured-layout adapter
+
+The 6.12+ path no longer derives a flattened-table stride from `lsm_active_cnt`. It resolves `static_calls_table`, requires the runtime symbol size to equal the build-time `sizeof(struct lsm_static_calls_table)`, and uses the descriptor's `head_offset` and `head_size` to inspect only the selected hook member. For the OnePlus 15 BTF capture, the implementation currently fails closed unless the measured geometry matches: table 40,320 bytes; each hook member 160 bytes (five 32-byte entries); `lsm_static_call` offsets key=0, trampoline=8, hl=16, active=24; `security_hook_list` size=24 with scalls=0, hook=8, lsmid=16. The selected member must also be in bounds and aligned. Non-zero descriptor offsets are rejected on 6.12+ until their meaning is validated.
+
+This is intentionally a target-layout gate, not a claim that every 6.12 kernel shares the same layout. The build headers, randstruct layout, and target kernel must agree or registration fails.
+
+### Callback ownership and teardown
+
+Registration rejects an already-owned callback slot and pins the module while the callback is published. Teardown is two-phase:
+
+1. `ksu_lsm_unhook()` restores the callback and static-call target, then waits for normal RCU and a task-based grace period before returning. The current adapter is restricted to task-context callbacks.
+2. The feature restores its other module-owned entry points, then calls `ksu_lsm_hook_release()`. A deferred kthread waits for another tasks-RCU grace period so the teardown caller itself has left module text before `module_put_and_exit()` drops the final self-reference.
+
+If `synchronize_rcu_tasks` cannot be resolved or the deferred release thread cannot be created, teardown fails closed and retains the callback/module state needed for safety. Force-unloading a module remains unsupported.
+
+The current in-tree LSM call sites are the SELinux `setprocattr` and `inode_setxattr` replacements. Additional hooks must be audited for task-context execution before using this adapter.
+
+### Remaining gates
+
+- Compile the changed source against the exact `android16-6.12` DDK headers and inspect all warnings/errors.
+- Verify the OnePlus device's `static_calls_table` symbol size is available through the resolver and equals 40,320 at runtime.
+- Verify `synchronize_rcu_tasks` resolves and passes Clang CFI indirect-call checks.
+- Test callback invocation during attach/detach, failed patch/restore, kthread creation failure, repeated enable/disable, and normal module removal.
+- Do not flash or load this branch on the phone before CI and review pass.
