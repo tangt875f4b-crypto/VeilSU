@@ -190,14 +190,15 @@ fun HomeCardStickerStage(
     pillScale: Float = HomeStatusStyle.PILL_SCALE_DEFAULT,
     statusAlignment: HomeStatusAlignment = HomeStatusAlignment.START,
 ) {
-    val backgroundPainter = backgroundImagePath.takeIf { it.isNotBlank() && File(it).isFile }?.let { path ->
-        rememberAsyncImagePainter(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(File(path))
-                .crossfade(true)
-                .build()
-        )
-    }
+    val backgroundPainter = rememberAsyncImagePainter(
+        model = ImageRequest.Builder(LocalContext.current)
+            .data(
+                backgroundImagePath.takeIf { it.isNotBlank() && File(it).isFile }?.let(::File)
+                    ?: "file:///android_asset/veilsu-cover.svg"
+            )
+            .crossfade(true)
+            .build()
+    )
     // The gesture detectors keep running across recompositions; read the latest state and
     // callbacks so a recreated draft list (after a slider commit) does not leave them stale.
     val currentStickers by rememberUpdatedState(stickers)
@@ -234,11 +235,7 @@ fun HomeCardStickerStage(
             .aspectRatio(360f / 196f)
             .clip(RoundedCornerShape(26.dp))
             .then(
-                if (backgroundPainter != null) {
-                    Modifier.drawPainterCover(backgroundPainter)
-                } else {
-                    Modifier.background(containerColor)
-                }
+                Modifier.drawPainterCover(backgroundPainter)
             )
     ) {
         val cardWidth = maxWidth
@@ -434,19 +431,20 @@ private fun ImmersiveBannerStickerStage(
                 .clip(bannerShape)
                 .background(containerColor)
         ) {
-            if (backgroundImagePath.isNotBlank() && File(backgroundImagePath).isFile) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(File(backgroundImagePath))
-                        .crossfade(true)
-                        .precision(Precision.EXACT)
-                        .build(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(
+                        backgroundImagePath.takeIf { it.isNotBlank() && File(it).isFile }?.let(::File)
+                            ?: "file:///android_asset/veilsu-cover.svg"
+                    )
+                    .crossfade(true)
+                    .precision(Precision.EXACT)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
+                modifier = Modifier.fillMaxSize(),
+            )
             val cardWidth = maxWidth
             val cardHeight = maxHeight
             val widthPx = with(LocalDensity.current) { cardWidth.toPx() }
