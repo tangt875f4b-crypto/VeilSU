@@ -167,6 +167,21 @@ jobs:
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "KernelSU version code: $VERSION_CODE (main commits: $COMMIT_COUNT)"
 
+      - name: Create source bundle for isolated DDK jobs
+        run: |
+          set -eux
+          git update-ref "refs/heads/ci-source-${GITHUB_RUN_ID}" "${GITHUB_SHA}"
+          git bundle create "${RUNNER_TEMP}/veilsu-source.bundle" --all
+          git bundle verify "${RUNNER_TEMP}/veilsu-source.bundle"
+
+      - name: Upload source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: veilsu-source-${{ github.run_id }}
+          path: ${{ runner.temp }}/veilsu-source.bundle
+          if-no-files-found: error
+          retention-days: 1
+
   build-lkm:
     needs: [generate-key, determine-version]
     uses: ./.github/workflows/build-lkm.yml
