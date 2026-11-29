@@ -456,7 +456,7 @@ private fun ActiveStatusCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (dynamicCardPath == null && cardImagePainter != null) {
+                    if (dynamicCardPath == null && hasCustomCover) {
                         Modifier.drawPainterCover(cardImagePainter)
                     } else {
                         Modifier
