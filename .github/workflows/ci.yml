@@ -120,6 +120,7 @@ jobs:
 
   determine-version:
     permissions:
+      actions: write
       contents: read
     runs-on: ubuntu-latest
     outputs:
@@ -184,6 +185,9 @@ jobs:
 
   build-lkm:
     needs: [generate-key, determine-version]
+    permissions:
+      actions: write
+      contents: read
     uses: ./.github/workflows/build-lkm.yml
     with:
       expected_size: ${{ needs.generate-key.outputs.expected_size || '' }}
