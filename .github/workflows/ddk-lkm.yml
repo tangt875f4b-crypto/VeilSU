@@ -69,6 +69,7 @@ jobs:
           bundle="${RUNNER_TEMP}/veilsu-source/veilsu-source.bundle"
           test -s "$bundle"
           git clone -q "$bundle" .
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git checkout -q "${GITHUB_SHA}"
 
       - name: Pick make parallelism
