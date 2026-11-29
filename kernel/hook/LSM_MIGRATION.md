@@ -92,3 +92,8 @@ The foundation is ready for feature migration only after:
 - CI covers at least one representative kernel for each supported layout.
 
 No Kprobes configuration dependency should be removed before the remaining consumers are accounted for.
+
+
+## First target platform
+
+The first bring-up target is documented in [TARGET_ONEPLUS15_ANDROID17_6.12.69.md](TARGET_ONEPLUS15_ANDROID17_6.12.69.md). Android 17 does not imply the android17-6.18 KMI: this device reports 6.12.69, so the exact vendor kernel source/configuration must be identified before building or patching runtime hook internals.
