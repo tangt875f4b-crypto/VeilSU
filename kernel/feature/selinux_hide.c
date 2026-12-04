@@ -788,11 +788,17 @@ void __exit ksu_selinux_hide_exit()
     }
     mutex_unlock(&selinux_hide_mutex);
     ksu_unregister_feature_handler(KSU_FEATURE_SELINUX_HIDE);
-    mutex_lock(&selinux_state.status_lock);
+
+    /*
+     * selinuxfs stores this page in file->private_data and may remap it into
+     * userspace. Those file descriptors and VMAs can outlive this module.
+     * There is no per-file/VMA reference tracking in this adapter, so freeing
+     * the page here would permit a use-after-free. Retain this single page for
+     * the remainder of the boot; reclaiming it requires explicit file and VMA
+     * lifetime tracking.
+     */
     if (fake_status)
-        __free_page(fake_status);
-    fake_status = NULL;
-    mutex_unlock(&selinux_state.status_lock);
+        pr_info("selinux_hide: retaining fake status page for outstanding selinuxfs references\n");
 }
 
 void ksu_selinux_hide_drop_backup_if_unused()
