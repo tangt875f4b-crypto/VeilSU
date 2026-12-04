@@ -95,6 +95,7 @@ static ksu_synchronize_rcu_tasks_t ksu_lsm_hook_get_tasks_sync(void)
     static ksu_synchronize_rcu_tasks_t sync_fn;
     unsigned long addr;
 
+    sync_fn = READ_ONCE(sync_fn);
     if (sync_fn)
         return sync_fn;
 
@@ -103,6 +104,7 @@ static ksu_synchronize_rcu_tasks_t ksu_lsm_hook_get_tasks_sync(void)
         return NULL;
 
     sync_fn = (ksu_synchronize_rcu_tasks_t)addr;
+    WRITE_ONCE(*(ksu_synchronize_rcu_tasks_t *)&sync_fn, sync_fn);
     return sync_fn;
 }
 
