@@ -103,9 +103,8 @@ static ksu_synchronize_rcu_tasks_t ksu_lsm_hook_get_tasks_sync(void)
     if (!addr)
         return NULL;
 
-    sync_fn = (ksu_synchronize_rcu_tasks_t)addr;
-    WRITE_ONCE(*(ksu_synchronize_rcu_tasks_t *)&sync_fn, sync_fn);
-    return sync_fn;
+    WRITE_ONCE(sync_fn, (ksu_synchronize_rcu_tasks_t)addr);
+    return READ_ONCE(sync_fn);
 }
 
 #ifdef MODULE
