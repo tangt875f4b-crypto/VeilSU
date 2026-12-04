@@ -868,6 +868,9 @@ private fun InfoCard(
             } else if (!hookTypeLabel.isNullOrBlank()) {
                 add(customText(CustomTextKey.HOME_INFO_HOOK_TYPE) to hookTypeLabel)
             }
+            if (!systemInfo.zygiskImplementation.isNullOrBlank()) {
+                add(customText(CustomTextKey.HOME_INFO_ZYGISK) to systemInfo.zygiskImplementation)
+            }
         }
         add(customText(CustomTextKey.HOME_INFO_DEVICE_MODEL) to systemInfo.deviceModel)
         add(customText(CustomTextKey.HOME_INFO_FINGERPRINT) to systemInfo.fingerprint)
