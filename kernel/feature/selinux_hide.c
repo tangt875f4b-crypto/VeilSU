@@ -586,15 +586,19 @@ static int ksu_selinux_hide_enable()
     }
     return 0;
 
-unhook:
-    ret = ksu_selinux_hide_unhook();
-    if (ret) {
-        pr_crit("selinux_hide: rollback incomplete; keeping feature state and callback data alive (%d)\n", ret);
+unhook: {
+    int enable_ret = ret;
+    int rollback_ret = ksu_selinux_hide_unhook();
+
+    if (rollback_ret) {
+        pr_crit("selinux_hide: rollback incomplete; keeping feature state and callback data alive (%d)\n",
+                rollback_ret);
         ksu_selinux_hide_running = true;
         ksu_selinux_hide_keep_backup = true;
-        return ret;
+        return rollback_ret;
     }
-    return -ENOSYS;
+    return enable_ret;
+}
 }
 
 static int ksu_selinux_hide_unhook()
