@@ -303,6 +303,18 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
             goto out_unlock;
         }
 
+        /*
+         * The callback slot and static-call key are two representations of
+         * the same active LSM callback. Refuse to repair or overwrite a
+         * pre-existing divergence: its original execution target is unknown.
+         */
+        if (READ_ONCE(scall->key->func) != current_origin) {
+            pr_err("lsm_hook: callback/static-call target mismatch for %s\n",
+                   hook->head_name ?: "unknown");
+            ret = -EUCLEAN;
+            goto out_unlock;
+        }
+
         selected_entry = entry;
         selected_scall = scall;
         selected_slot = slot;
@@ -566,8 +578,9 @@ int ksu_lsm_unhook(struct ksu_lsm_hook *hook)
             return -EINVAL;
         }
         slot = (void **)((char *)hook->entry + hook->hook_offset);
-        if (READ_ONCE(*slot) != hook->replacement) {
-            pr_err("lsm_hook: refusing to restore %s: callback slot changed unexpectedly\n",
+        if (READ_ONCE(*slot) != hook->replacement ||
+            READ_ONCE(hook->scall->key->func) != hook->replacement) {
+            pr_err("lsm_hook: refusing to restore %s: callback slot or static-call target changed unexpectedly\n",
                    hook->head_name ?: "unknown");
             mutex_unlock(&ksu_lsm_hook_lock);
             return -EBUSY;
