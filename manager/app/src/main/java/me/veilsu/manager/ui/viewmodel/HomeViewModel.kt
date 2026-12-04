@@ -55,6 +55,7 @@ import me.veilsu.manager.ui.screen.home.UpdateProgress
 import me.veilsu.manager.ui.screen.home.UpdateStage
 import me.veilsu.manager.ui.screen.home.getHomeModuleCount
 import me.veilsu.manager.ui.screen.home.getManagerVersion
+import me.veilsu.manager.ui.screen.home.getZygiskImplementation
 import me.veilsu.manager.ui.component.background.DynamicWallpaperFit
 import me.veilsu.manager.ui.component.background.DynamicWallpaperTransform
 import me.veilsu.manager.ui.util.checkNewCiVersion
@@ -372,6 +373,18 @@ class HomeViewModel(
             VersionSpoofProbe(supported = false, warningHidden = false, isSpoofed = false)
         }
 
+        // Zygisk provider comes from the module list already fetched above:
+        // ksud reports each provider module's real name/version plus whether
+        // its daemon is running, so this is never a hardcoded string.
+        val zygiskImplementation = if (isManager && isRootAvailable) {
+            getZygiskImplementation(
+                modulesJson = modulesJson,
+                notInstalledText = ksuApp.getString(R.string.home_zygisk_not_installed),
+                disabledText = ksuApp.getString(R.string.home_zygisk_disabled),
+                rebootRequiredText = ksuApp.getString(R.string.home_zygisk_reboot_required),
+            )
+        } else null
+
         return HomeUiState(
             hideVersionMismatchWarning = versionSpoofProbe.warningHidden,
             isVersionSpoofSupported = versionSpoofProbe.supported,
@@ -430,6 +443,7 @@ class HomeViewModel(
                 seccompStatus = runCatching {
                     Os.prctl(21 /* PR_GET_SECCOMP */, 0, 0, 0, 0)
                 }.getOrDefault(-1),
+                zygiskImplementation = zygiskImplementation,
             ),
         )
     }

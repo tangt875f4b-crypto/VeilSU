@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,17 +38,17 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import me.veilsu.manager.ui.component.Storefront
 import me.veilsu.manager.ui.component.background.DynamicWallpaperBackground
 import me.veilsu.manager.ui.component.material.LargeFlexibleTopAppBar
+import me.veilsu.manager.ui.component.material.PillButton
+import me.veilsu.manager.ui.component.material.PillOutlinedButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -401,25 +402,28 @@ private fun ActiveStatusCard(
     onClick: () -> Unit,
 ) {
     val containerColor = backgroundAwareColor(MaterialTheme.colorScheme.primary)
+    val hasCustomCover = state.homeCardImagePath.isNotEmpty()
     val contentColor = MaterialTheme.colorScheme.onPrimary
     val workingMode = state.workingModeLabel
 
-    val cardImagePainter = state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
-        rememberAsyncImagePainter(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(File(path))
-                .crossfade(true)
-                .build(),
-            contentScale = ContentScale.Crop,
-        )
-    }
+    // Keep user-selected artwork as the first choice, then fall back to the
+    // bundled VeilSU illustration so a clean install never shows an unskinned card.
+    val cardImagePainter = rememberAsyncImagePainter(
+        model = ImageRequest.Builder(LocalContext.current)
+            .data(
+                state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let(::File)
+            )
+            .crossfade(true)
+            .build(),
+        contentScale = ContentScale.Crop,
+    )
 
     var dynamicCardFailed by remember(
         state.dynamicHomeCardPath,
         state.dynamicHomeCardUpdatedAt,
     ) { mutableStateOf(false) }
     val dynamicCardPath = state.dynamicHomeCardPath.takeIf { it.isNotEmpty() && !dynamicCardFailed }
-    val hasCardImage = dynamicCardPath != null || cardImagePainter != null
+    val hasCardImage = hasCustomCover
     val showingDynamicMedia = dynamicCardPath != null || LocalDynamicWallpaperActive.current
     val dynamicBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
     val hideCardDecoration = hasCardImage && state.hideHomeCardDecoration
@@ -452,7 +456,7 @@ private fun ActiveStatusCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (dynamicCardPath == null && cardImagePainter != null) {
+                    if (dynamicCardPath == null && hasCustomCover) {
                         Modifier.drawPainterCover(cardImagePainter)
                     } else {
                         Modifier
@@ -470,6 +474,13 @@ private fun ActiveStatusCard(
                 Modifier.drawBehind { drawStatusRings(contentColor.copy(alpha = 0.18f)) }
             }
         ) {
+            if (hasCustomCover && dynamicCardPath == null) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(Color.Black.copy(alpha = 0.22f))
+                )
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -518,7 +529,7 @@ private fun ActiveStatusCard(
                             fontWeight = FontWeight.Black,
                         )
                         Text(
-                            text = stringResource(R.string.home_working_version, "${state.ksuVersion}-${state.kernelUAPIVersion}"),
+                            text = stringResource(R.string.home_working_version, state.statusVersionLabel),
                             style = MaterialTheme.typography.bodyMedium,
                             fontFamily = FontFamily.Monospace,
                         )
@@ -541,59 +552,84 @@ private fun InactiveStatusCard(
     notInstalled: Boolean,
     onClick: () -> Unit,
 ) {
-    val outlineColor = MaterialTheme.colorScheme.outline
-    val accentColor = MaterialTheme.colorScheme.error
-
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright),
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer,
         shape = HeroShape,
         onClick = onClick,
     ) {
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind { drawDashedBorder(outlineColor) }
                 .heightIn(min = 188.dp)
-                .padding(22.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            val compact = maxWidth < 360.dp
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = if (compact) 18.dp else 22.dp, top = 20.dp, bottom = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = if (notInstalled) Icons.Rounded.Warning else Icons.Rounded.Block,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = if (notInstalled) {
-                        customText(CustomTextKey.HOME_STATUS_INSTALL_HINT)
-                    } else {
-                        stringResource(R.string.home_unsupported_reason)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = accentColor,
-                )
-            }
-            Text(
-                text = stringResource(if (notInstalled) R.string.home_not_installed else R.string.home_unsupported),
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Black,
-            )
-            if (notInstalled) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = actions.onInstallClick) {
-                        Text(customText(CustomTextKey.HOME_BTN_INSTALL))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (notInstalled) Icons.Rounded.Warning else Icons.Rounded.Block,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = if (notInstalled) {
+                                customText(CustomTextKey.HOME_STATUS_INSTALL_HINT)
+                            } else {
+                                stringResource(R.string.home_unsupported_reason)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onPrimaryContainer.copy(alpha = 0.82f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    if (state.isSELinuxPermissive) {
-                        OutlinedButton(onClick = actions.onJailbreakClick) {
-                            Text(stringResource(R.string.home_jailbreak))
+                    Text(
+                        text = stringResource(if (notInstalled) R.string.home_not_installed else R.string.home_unsupported),
+                        style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (notInstalled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillButton(onClick = actions.onInstallClick) {
+                                Text(customText(CustomTextKey.HOME_BTN_INSTALL))
+                            }
+                            if (state.isSELinuxPermissive) {
+                                PillOutlinedButton(onClick = actions.onJailbreakClick) {
+                                    Text(stringResource(R.string.home_jailbreak))
+                                }
+                            }
                         }
                     }
                 }
+                coil.compose.AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data("file:///android_asset/veilsu-cover.svg")
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .weight(0.9f)
+                        .heightIn(min = 136.dp, max = 168.dp)
+                        .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)),
+                )
             }
         }
     }
@@ -845,6 +881,9 @@ private fun InfoCard(
                 add(stringResource(R.string.home_susfs_version) to susfsInfo.detail)
             } else if (!hookTypeLabel.isNullOrBlank()) {
                 add(customText(CustomTextKey.HOME_INFO_HOOK_TYPE) to hookTypeLabel)
+            }
+            if (!systemInfo.zygiskImplementation.isNullOrBlank()) {
+                add(customText(CustomTextKey.HOME_INFO_ZYGISK) to systemInfo.zygiskImplementation)
             }
         }
         add(customText(CustomTextKey.HOME_INFO_DEVICE_MODEL) to systemInfo.deviceModel)

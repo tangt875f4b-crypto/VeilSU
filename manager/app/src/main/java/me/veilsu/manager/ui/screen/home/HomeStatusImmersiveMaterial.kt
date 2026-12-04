@@ -63,7 +63,7 @@ fun ImmersiveStatusCardMaterial(
     val colors = MaterialTheme.colorScheme
     val hasBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val hasDynamicCard = state.dynamicHomeCardPath.isNotEmpty()
-    val showImage = hasDynamicCard || shouldShowHomeCardImage(
+    val showImage = hasDynamicCard || state.homeCardImagePath.isNotEmpty() && shouldShowHomeCardImage(
         path = state.homeCardImagePath,
         hasCustomBackground = hasBackground,
         showWithoutBackground = state.showHomeCardImageWithoutBackground,
@@ -84,7 +84,7 @@ fun ImmersiveStatusCardMaterial(
         else -> customText(CustomTextKey.HOME_STATUS_WORKING)
     }
     val mode = state.workingModeLabel
-    val version = "${state.ksuVersion}-${state.kernelUAPIVersion}"
+    val version = state.statusVersionLabel
     val meta = if (mode.isBlank()) version else "$mode · $version"
     val clickEnabled = !state.isLateLoadMode
     val bannerShape = RoundedCornerShape(HomeStatusStyle.BannerCorner)
@@ -184,7 +184,9 @@ fun ImmersiveStatusCardMaterial(
                 } else {
                     AsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
-                            .data(File(state.homeCardImagePath))
+                            .data(
+                                state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let(::File)
+                            )
                             .crossfade(true)
                             .precision(Precision.EXACT)
                             .build(),

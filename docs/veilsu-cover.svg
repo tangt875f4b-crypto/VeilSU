@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+<title id="title">VeilSU — Kaoruko inspired cover</title>
+<desc id="desc">A pastel lavender chibi anime girl with long dark plum hair, rosy cheeks and a burgundy ribbon, surrounded by soft sakura motifs.</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#f8efff"/><stop offset=".55" stop-color="#eee1ff"/><stop offset="1" stop-color="#fff3f6"/></linearGradient>
+ <linearGradient id="hair" x2=".9" y2="1"><stop stop-color="#51445f"/><stop offset=".5" stop-color="#292333"/><stop offset="1" stop-color="#171522"/></linearGradient>
+ <linearGradient id="skin" x2="0" y2="1"><stop stop-color="#fff0e9"/><stop offset="1" stop-color="#f7cfc9"/></linearGradient>
+</defs>
+<rect width="1200" height="720" rx="56" fill="url(#bg)"/>
+<g fill="#fff" opacity=".65"><circle cx="120" cy="135" r="70"/><circle cx="1080" cy="560" r="100"/><circle cx="980" cy="110" r="38"/></g>
+<g fill="#f4b9d8" opacity=".72">
+ <path d="M160 280c-28-48-85-12-51 28-50 0-44 65 8 55-5 50 60 59 70 8 40 32 83-20 40-48 41-37-14-82-49-43-2-46-69-49-68 0z"/>
+ <path d="M1030 180c-18-30-54-8-33 18-32 0-29 42 5 36-3 33 39 39 46 5 26 21 54-13 26-31 27-24-9-53-32-28-2-30-45-32-45 0z"/>
+ <path d="M1010 590c-14-23-42-6-26 14-25 0-22 33 4 29-2 25 30 30 35 4 20 16 41-10 20-24 21-19-7-41-24-22-1-23-35-25-35-1z"/>
+</g>
+<g transform="translate(70 35)">
+ <!-- hair silhouette -->
+ <path d="M155 540C75 425 65 250 150 130 235 8 455-5 565 100c116 111 130 283 70 453l-75 92H205z" fill="url(#hair)"/>
+ <path d="M190 190C210 55 375 12 493 75c-83-7-133 30-173 83 85-50 162-31 226 14-89-22-137 12-179 48-75 65-112 126-130 235-21-88-69-151-47-265z" fill="#65536e" opacity=".5"/>
+ <!-- face -->
+ <ellipse cx="365" cy="330" rx="178" ry="208" fill="url(#skin)"/>
+ <!-- bangs -->
+ <path d="M185 286C169 130 276 47 407 78c94 22 158 86 157 189-52-50-81-99-115-120 15 70 4 108-17 145-4-57-22-104-54-142 2 76-15 124-43 161-4-62-23-105-54-141-3 59-20 106-55 146-3-44-15-76-41-105z" fill="url(#hair)"/>
+ <path d="M206 238c45-107 123-142 202-139M293 124c-40 53-57 100-57 159M385 96c-24 56-25 104-10 158M467 126c-8 45 0 86 22 126" fill="none" stroke="#8d7895" stroke-width="10" stroke-linecap="round" opacity=".4"/>
+ <!-- eyes and blush -->
+ <path d="M260 340q35 28 68 0M411 340q35 28 68 0" fill="none" stroke="#342738" stroke-width="13" stroke-linecap="round"/>
+ <path d="M335 400q34 58 72 0" fill="#c66e83" stroke="#9b536e" stroke-width="7" stroke-linejoin="round"/>
+ <g stroke="#e99da9" stroke-width="8" stroke-linecap="round" opacity=".7"><path d="M220 374l-10 22m28-27-8 24m206-19-8 24m27-22-8 22"/></g>
+ <!-- hands -->
+ <path d="M220 425q-45-20-55 22-8 55 77 92l68-25-17-65zM505 425q45-20 55 22 8 55-77 92l-68-25 17-65z" fill="url(#skin)" stroke="#e6b9b7" stroke-width="5"/>
+ <!-- uniform -->
+ <path d="M160 560q205-90 410 0l70 125H90z" fill="#302b42"/>
+ <path d="M255 555l110 110 110-110-45-20-65 45-65-45z" fill="#f9f4fa"/>
+ <path d="M330 620l35-30 35 30-35 75z" fill="#9e4667"/>
+ <path d="M350 608l-50 36 50 18 15-24zM385 608l50 36-50 18-15-24z" fill="#b95c7c"/>
+</g>
+<g transform="translate(760 190)" fill="#76618f">
+ <text x="0" y="0" font-family="Arial,sans-serif" font-size="84" font-weight="700">VeilSU</text>
+ <path d="M-8 30q180 30 370-8" fill="none" stroke="#b39acb" stroke-width="7" stroke-linecap="round"/>
+ <text x="4" y="82" font-family="Arial,sans-serif" font-size="25" letter-spacing="5" fill="#9b86b1">ROOT • MANAGER</text>
+ <path d="M300 150c-26-38-65-3-36 24-42 1-33 49 8 42-1 42 53 42 54 0 37 8 49-39 8-43 30-30-10-62-34-23z" fill="#efb5d5"/>
+</g>
+<g fill="#b49acb" opacity=".8"><circle cx="860" cy="560" r="8"/><circle cx="910" cy="610" r="5"/><circle cx="700" cy="130" r="6"/><circle cx="1120" cy="320" r="7"/></g>
+</svg>

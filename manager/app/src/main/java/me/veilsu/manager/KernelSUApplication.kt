@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import coil.decode.SvgDecoder
 import me.veilsu.manager.ai.api.AiFeatureBridge
 import me.veilsu.manager.ai.host.ManagerAiHost
 import me.veilsu.manager.data.repository.SettingsRepositoryImpl
@@ -81,7 +82,9 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
      * responses that start with the SKM1 magic.
      */
     override fun newImageLoader(): coil.ImageLoader {
-        val builder = coil.ImageLoader.Builder(this).crossfade(true)
+        val builder = coil.ImageLoader.Builder(this)
+            .crossfade(true)
+            .components { add(SvgDecoder.Factory()) }
             // Shares the theme preview loader's memory cache so a cover decoded for the store
             // grid is reused by the detail screen instead of being decoded a second time.
             .memoryCache { me.veilsu.manager.data.repository.ThemeStorePreviewLoader.sharedMemoryCache(this) }
