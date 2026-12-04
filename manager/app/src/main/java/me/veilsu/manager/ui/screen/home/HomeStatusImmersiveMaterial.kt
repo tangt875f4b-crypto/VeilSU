@@ -84,7 +84,7 @@ fun ImmersiveStatusCardMaterial(
         else -> customText(CustomTextKey.HOME_STATUS_WORKING)
     }
     val mode = state.workingModeLabel
-    val version = "${state.ksuVersion}-${state.kernelUAPIVersion}"
+    val version = state.statusVersionLabel
     val meta = if (mode.isBlank()) version else "$mode · $version"
     val clickEnabled = !state.isLateLoadMode
     val bannerShape = RoundedCornerShape(HomeStatusStyle.BannerCorner)
