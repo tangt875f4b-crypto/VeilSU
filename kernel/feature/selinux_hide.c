@@ -499,7 +499,7 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
 {
     if (likely(current_uid().val >= 10000 && ksu_selinux_hide_enabled)) {
         struct page *status_page = smp_load_acquire(&fake_status);
-        void *data = status_page ? page_address(status_page) : NULL;
+        void *data = status_page;
         if (data) {
             filp->private_data = data;
             return 0;
