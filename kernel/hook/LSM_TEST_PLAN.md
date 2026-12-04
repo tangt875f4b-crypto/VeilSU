@@ -74,3 +74,4 @@ These tests remain pending until CI and device execution are available.
 - Inject a missing `sel_handle_status_ops` symbol, a NULL original `.open`, and a patch failure before/after publication; enable must fail closed and rollback must restore any published module callback before releasing LSM pins.
 - Verify a failed SELinux-hide enable returns the original installation error when rollback succeeds, and returns the rollback error when cleanup is incomplete.
 - Keep the fake SELinux status page valid across module teardown when open file descriptors or VMAs may still reference it; do not free it until file and mapping lifetimes are explicitly tracked.
+- Verify the fully initialized fake status page is published with release semantics and lockless status-open readers acquire the pointer before storing it in `file->private_data`.
