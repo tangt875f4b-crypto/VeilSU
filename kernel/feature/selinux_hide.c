@@ -484,7 +484,8 @@ static void initialize_fake_status()
         }
     }
 
-    fake_status = new_page;
+    /* Publish the fully initialized page to lockless status-open readers. */
+    smp_store_release(&fake_status, new_page);
     pr_info("initialize_fake_status initialized: sequence=%d, policyload=%d, enforcing=%d\n", new_status->sequence,
             new_status->policyload, new_status->enforcing);
 
@@ -497,7 +498,8 @@ static sel_open_handle_status_fn orig_sel_open_handle_status, *sel_open_handle_s
 static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
 {
     if (likely(current_uid().val >= 10000 && ksu_selinux_hide_enabled)) {
-        void *data = fake_status;
+        struct page *status_page = smp_load_acquire(&fake_status);
+        void *data = status_page ? page_address(status_page) : NULL;
         if (data) {
             filp->private_data = data;
             return 0;
@@ -505,7 +507,7 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
     }
 
     int ret = orig_sel_open_handle_status(inode, filp);
-    if (static_branch_unlikely(&fake_status_initialize_key) && !ret && !fake_status) {
+    if (static_branch_unlikely(&fake_status_initialize_key) && !ret && !READ_ONCE(fake_status)) {
         initialize_fake_status();
     }
     return ret;
@@ -708,7 +710,7 @@ void ksu_selinux_hide_handle_second_stage()
 {
     initialize_fake_status();
     // https://github.com/torvalds/linux/blame/e8c2f9fdadee7cbc75134dc463c1e0d856d6e5c7/security/selinux/selinuxfs.c#L2014
-    if (fake_status) {
+    if (READ_ONCE(fake_status)) {
         static_key_disable(&fake_status_initialize_key.key);
     } else {
         pr_warn("selinux_hide: fake status need late initialization\n");
@@ -718,7 +720,7 @@ void ksu_selinux_hide_handle_second_stage()
 void ksu_selinux_hide_handle_post_fs_data()
 {
     static_key_disable(&fake_status_initialize_key.key);
-    if (!fake_status) {
+    if (!READ_ONCE(fake_status)) {
         pr_err("selinux_hide: fake status is not initialized after post-fs-data!\n");
     }
 }
@@ -801,7 +803,7 @@ void __exit ksu_selinux_hide_exit()
      * the remainder of the boot; reclaiming it requires explicit file and VMA
      * lifetime tracking.
      */
-    if (fake_status)
+    if (READ_ONCE(fake_status))
         pr_info("selinux_hide: retaining fake status page for outstanding selinuxfs references\n");
 }
 
