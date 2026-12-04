@@ -72,3 +72,4 @@ These tests remain pending until CI and device execution are available.
 - Verify `sel_handle_status_ops.open` is installed only after both LSM registrations have pinned the module, restored before pin release, and followed by a tasks-RCU grace period.
 - Verify module initialization with the feature disabled leaves no SELinux status-open function pointer targeting module text.
 - Inject a missing `sel_handle_status_ops` symbol, a NULL original `.open`, and a patch failure before/after publication; enable must fail closed and rollback must restore any published module callback before releasing LSM pins.
+- Keep the fake SELinux status page valid across module teardown when open file descriptors or VMAs may still reference it; do not free it until file and mapping lifetimes are explicitly tracked.
