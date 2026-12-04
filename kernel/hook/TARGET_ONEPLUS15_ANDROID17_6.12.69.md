@@ -19,25 +19,26 @@ Android release and kernel release are separate compatibility dimensions. The re
 
 Therefore, do not select `android17-6.18` merely because the device runs Android 17. The reported 6.12.69 kernel must be matched to its actual kernel source, KMI generation, exported symbol set, configuration, and vendor backports. A generic KMI label is not proof of binary compatibility.
 
-## Required evidence before changing runtime hook code
+## Target evidence policy: BTF-first, source-aware
 
-Collect from the exact firmware/kernel build:
+The user has explicitly selected this running OnePlus 15 kernel as the target and does not want to block implementation work on identifying the kernel publisher. Treat the device's measured BTF as the authoritative source for the observed type layout, while keeping source-dependent behavior explicitly unverified.
 
-- `uname -a` and `uname -r`;
-- kernel build fingerprint / build ID and the matching source repository or manifest;
-- `.config` (or `/proc/config.gz`) including SECURITY, SECURITY_SELINUX, LSM, KPROBES, KRETPROBES, HAVE_SYSCALL_TRACEPOINTS, and module-related options;
-- generated kernel headers and `Module.symvers` from the exact build;
-- `/proc/kallsyms` availability and whether required LSM/static-call symbols are visible to the module;
-- active LSM order from `/sys/kernel/security/lsm`, when exposed;
-- module signing, vermagic, KMI and CFI/KCFI constraints.
+Evidence hierarchy:
 
-Do not ask the user to share private keys, signing keys, tokens, or other credentials.
+1. Runtime BTF from this exact device build: authoritative for the reported type sizes, member offsets, array dimensions, and table geometry.
+2. Android `android16-6.12` upstream source: reference for baseline LSM/static-call semantics only; it is not proof that the vendor kernel has no local changes.
+3. Runtime behavior and controlled tests: required to validate symbol resolution, static-call patching, callback execution, rollback, and teardown.
+4. Unknown vendor/SukiSU patches: remain unknown. Do not infer either a conflict or compatibility without evidence.
+
+Do not block BTF-backed layout hardening solely because the vendor source tree is unavailable. Conversely, BTF does not reveal function bodies, lock ordering, architecture patching behavior, RCU implementation changes, or module-unload policy.
+
+The user is not expected to collect the same BTF data again. The measurements recorded below are the current target baseline. Do not ask for private keys, signing keys, tokens, or other credentials.
 
 ## Bring-up gates
 
-### Gate 0 — identify the actual kernel ABI
+### Gate 0 — lock the observed target layout
 
-No hook implementation changes until the exact source/config/header set is identified. Android 17 + 6.12.69 is a useful target label but does not identify vendor backports or internal structure layout.
+Use the recorded runtime BTF geometry as the compile-time and runtime acceptance baseline for this target. The adapter must fail closed if its build-time layout or runtime symbol-size checks differ. Unknown implementation semantics remain separate blockers; they must not be represented as verified by BTF.
 
 ### Gate 1 — build-only compatibility
 
