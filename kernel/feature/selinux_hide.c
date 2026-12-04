@@ -511,7 +511,7 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
     return ret;
 }
 
-static void hook_selinux_status_open();
+static int hook_selinux_status_open(void);
 static int ksu_selinux_hide_unhook(void);
 static int ksu_selinux_hide_enable()
 {
@@ -579,7 +579,11 @@ static int ksu_selinux_hide_enable()
     }
 
     /* Install the remaining module-owned callback only after LSM pins exist. */
-    hook_selinux_status_open();
+    ret = hook_selinux_status_open();
+    if (ret) {
+        pr_err("selinux_hide: failed to install status-open callback: %d\n", ret);
+        goto unhook;
+    }
     return 0;
 
 unhook:
@@ -715,26 +719,45 @@ void ksu_selinux_hide_handle_post_fs_data()
     }
 }
 
-static void hook_selinux_status_open()
+static int hook_selinux_status_open(void)
 {
+    sel_open_handle_status_fn new_fn = my_sel_open_handle_status;
+    int ret;
+
     if (orig_sel_open_handle_status)
-        return;
+        return 0;
     if (!sel_open_handle_status_slot) {
         struct file_operations *ops = find_kernel_symbol_exact("sel_handle_status_ops");
+
         if (!ops) {
-            pr_err("selinux_hide: sel_handle_status_ops not found, fake status will not work\n");
-            return;
+            pr_err("selinux_hide: sel_handle_status_ops not found\n");
+            return -ENOENT;
         }
         sel_open_handle_status_slot = &ops->open;
     }
-    sel_open_handle_status_fn new_fn = my_sel_open_handle_status;
-    orig_sel_open_handle_status = *sel_open_handle_status_slot;
-    int ret = ksu_patch_text(sel_open_handle_status_slot, &new_fn, sizeof(new_fn), KSU_PATCH_TEXT_FLUSH_DCACHE);
-    if (ret) {
-        pr_err("selinux_hide: init: patch_text sel_open_handle_status err: %d\n", ret);
-        sel_open_handle_status_slot = NULL;
-        orig_sel_open_handle_status = NULL;
+
+    orig_sel_open_handle_status = READ_ONCE(*sel_open_handle_status_slot);
+    if (!orig_sel_open_handle_status) {
+        pr_err("selinux_hide: status-open original callback is NULL\n");
+        return -EINVAL;
     }
+
+    ret = ksu_patch_text(sel_open_handle_status_slot, &new_fn, sizeof(new_fn), KSU_PATCH_TEXT_FLUSH_DCACHE);
+    if (ret) {
+        /*
+         * A failed patch operation may still have published the replacement.
+         * Keep the original pointer and slot recorded so rollback can restore it.
+         */
+        if (READ_ONCE(*sel_open_handle_status_slot) == new_fn) {
+            pr_crit("selinux_hide: status-open patch reported failure after publishing callback; rollback required\n");
+            return -EFAULT;
+        }
+        orig_sel_open_handle_status = NULL;
+        pr_err("selinux_hide: init: patch_text sel_open_handle_status err: %d\n", ret);
+        return ret;
+    }
+
+    return 0;
 }
 
 void __init ksu_selinux_hide_init()
