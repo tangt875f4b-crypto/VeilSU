@@ -1,8 +1,8 @@
 name: Build KernelSU Kernel Module
 
-# Self-hosted runner variant: the DDK image is pulled once and reused locally,
-# checkout and artifact transport use plain scripts. Artifacts land in
-# ${CI_ARTIFACT_ROOT} on the runner host instead of the GitHub artifact service.
+# DDK containers do not rely on external Git access: source arrives as a
+# workflow artifact, and each KMI's compiled modules are uploaded as artifacts.
+# /ci remains available for the per-container parallelism and legacy helpers.
 on:
   workflow_call:
     inputs:
@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/ylarod/ddk-min:${{ inputs.kmi }}-${{ inputs.ddk_release }}
-      options: --privileged
+      options: --privileged -v /ci:/ci
     env:
       KMI: ${{ inputs.kmi }}
       PACKAGE_NAME: ${{ inputs.package_name }}
@@ -57,34 +57,19 @@ jobs:
       RELEASE_BUILD: ${{ inputs.release_build }}
 
     steps:
+      - name: Download source bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: veilsu-source-${{ github.run_id }}
+          path: ${{ runner.temp }}/veilsu-source
+
       - name: Checkout source code
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eux
-          remote="https://git.zako.shirkneko.top:20004"
-          mirror="/ci/repo-cache/${GITHUB_REPOSITORY}.git"
-          mkdir -p "$(dirname "$mirror")"
-          # One bare mirror per repository lives on the runner host, shared by
-          # every job through the /ci volume. Re-downloading the whole history
-          # per job made parallel jobs stall on the same fetch.
-          if [ ! -d "$mirror" ]; then
-            # The token must not appear in the trace of `set -x`.
-            set +x
-            git -c "http.${remote}/.extraHeader=Authorization: token ${TOKEN}" \
-              clone -q --mirror "${remote}/${GITHUB_REPOSITORY}.git" "$mirror"
-            set -x
-          elif command -v flock >/dev/null 2>&1; then
-            (
-              flock 9
-              git --git-dir="$mirror" fetch -q --prune origin \
-                "+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
-            ) 9>"${mirror}.lock"
-          else
-            git --git-dir="$mirror" fetch -q --prune origin \
-              "+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
-          fi
-          git clone -q --shared --no-checkout "$mirror" .
+          bundle="${RUNNER_TEMP}/veilsu-source/veilsu-source.bundle"
+          test -s "$bundle"
+          git clone -q "$bundle" .
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git checkout -q "${GITHUB_SHA}"
 
       - name: Pick make parallelism
@@ -144,6 +129,14 @@ jobs:
           . .github/scripts/ci/common.sh
           ci_artifact_put "aarch64-${KMI}-lkm" \
             "${GITHUB_WORKSPACE}/out/aarch64/${KMI}_kernelsu.ko"
+
+      - name: Publish ARM64 KMI output
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernelsu-${{ inputs.kmi }}-arm64
+          path: out/aarch64/${{ inputs.kmi }}_kernelsu.ko
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Build kernelsu.ko for x64
         run: |
@@ -230,6 +223,14 @@ jobs:
           . .github/scripts/ci/common.sh
           ci_artifact_put "x86_64-${KMI}-lkm" \
             "${GITHUB_WORKSPACE}/out/x86_64/${KMI}_kernelsu.ko"
+
+      - name: Publish KMI build outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernelsu-${{ inputs.kmi }}
+          path: out/**/*.ko
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Release the parallelism slot
         if: always()

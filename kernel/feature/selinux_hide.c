@@ -484,7 +484,8 @@ static void initialize_fake_status()
         }
     }
 
-    fake_status = new_page;
+    /* Publish the fully initialized page to lockless status-open readers. */
+    smp_store_release(&fake_status, new_page);
     pr_info("initialize_fake_status initialized: sequence=%d, policyload=%d, enforcing=%d\n", new_status->sequence,
             new_status->policyload, new_status->enforcing);
 
@@ -497,7 +498,8 @@ static sel_open_handle_status_fn orig_sel_open_handle_status, *sel_open_handle_s
 static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
 {
     if (likely(current_uid().val >= 10000 && ksu_selinux_hide_enabled)) {
-        void *data = fake_status;
+        struct page *status_page = smp_load_acquire(&fake_status);
+        void *data = status_page;
         if (data) {
             filp->private_data = data;
             return 0;
@@ -505,14 +507,14 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
     }
 
     int ret = orig_sel_open_handle_status(inode, filp);
-    if (static_branch_unlikely(&fake_status_initialize_key) && !ret && !fake_status) {
+    if (static_branch_unlikely(&fake_status_initialize_key) && !ret && !READ_ONCE(fake_status)) {
         initialize_fake_status();
     }
     return ret;
 }
 
-static void hook_selinux_status_open();
-static void ksu_selinux_hide_unhook();
+static int hook_selinux_status_open(void);
+static int ksu_selinux_hide_unhook(void);
 static int ksu_selinux_hide_enable()
 {
     int ret;
@@ -531,7 +533,7 @@ static int ksu_selinux_hide_enable()
         pr_err("selinux_hide: no write_op found!\n");
         return -ENOSYS;
     }
-    hook_selinux_status_open();
+
 
     security_dump_masked_av_fn = find_kernel_symbol_exact("security_dump_masked_av");
     if (!security_dump_masked_av_fn) {
@@ -542,12 +544,26 @@ static int ksu_selinux_hide_enable()
         pr_warn("context_struct_compute_av not found!\n");
     }
 
+    /* Keep backup before publishing callbacks that may consult it. */
+    ksu_selinux_hide_keep_backup = true;
+
+    /* Acquire module pins and publish the LSM callbacks before other patch points. */
+    ret = ksu_lsm_hook(&selinux_setprocattr_hook);
+    if (ret) {
+        pr_err("selinux_hide: init: selinux_setprocattr_hook err: %d\n", ret);
+        goto unhook;
+    }
+
+    ret = ksu_lsm_hook(&selinux_inode_setxattr_hook);
+    if (ret) {
+        pr_err("selinux_hide: init: selinux_inode_setxattr_hook err: %d\n", ret);
+        goto unhook;
+    }
+
     context_write = &selinux_write_op[SEL_CONTEXT];
     pr_info("selinux_hide: context_write: 0x%lx [%pSb]\n", (unsigned long)*context_write, *context_write);
     write_op_fn my = my_write_context;
     orig_context_write = *context_write;
-    // Keep backup once hooks may run, including failed enable attempts
-    ksu_selinux_hide_keep_backup = true;
     ret = ksu_patch_text(context_write, &my, sizeof(my), KSU_PATCH_TEXT_FLUSH_DCACHE);
     if (ret) {
         pr_err("selinux_hide: init: patch_text context_write err: %d\n", ret);
@@ -564,59 +580,86 @@ static int ksu_selinux_hide_enable()
         goto unhook;
     }
 
-    ret = ksu_lsm_hook(&selinux_setprocattr_hook);
+    /* Install the remaining module-owned callback only after LSM pins exist. */
+    ret = hook_selinux_status_open();
     if (ret) {
-        pr_err("selinux_hide: init: selinux_setprocattr_hook err: %d\n", ret);
+        pr_err("selinux_hide: failed to install status-open callback: %d\n", ret);
         goto unhook;
     }
-
-    ret = ksu_lsm_hook(&selinux_inode_setxattr_hook);
-    if (ret) {
-        pr_err("selinux_hide: init: selinux_inode_setxattr_hook err: %d\n", ret);
-        goto unhook;
-    }
-
     return 0;
 
-unhook:
-    ksu_selinux_hide_unhook();
-    return -ENOSYS;
+unhook: {
+    int enable_ret = ret;
+    int rollback_ret = ksu_selinux_hide_unhook();
+
+    if (rollback_ret) {
+        pr_crit("selinux_hide: rollback incomplete; keeping feature state and callback data alive (%d)\n",
+                rollback_ret);
+        ksu_selinux_hide_running = true;
+        ksu_selinux_hide_keep_backup = true;
+        return rollback_ret;
+    }
+    return enable_ret;
+}
 }
 
-static void ksu_selinux_hide_unhook()
+static int ksu_selinux_hide_unhook()
 {
     int ret;
-    ksu_lsm_unhook(&selinux_inode_setxattr_hook);
+
+    /* First detach both LSM callbacks and wait for all in-flight invocations. */
+    ret = ksu_lsm_unhook(&selinux_inode_setxattr_hook);
+    if (ret)
+        return ret;
+    ret = ksu_lsm_unhook(&selinux_setprocattr_hook);
+    if (ret)
+        return ret;
+
+    /* Restore the other patched entry points before releasing either module pin. */
     if (orig_context_write) {
-        ret =
-            ksu_patch_text(context_write, &orig_context_write, sizeof(orig_context_write), KSU_PATCH_TEXT_FLUSH_DCACHE);
-        orig_context_write = NULL;
+        ret = ksu_patch_text(context_write, &orig_context_write, sizeof(orig_context_write),
+                             KSU_PATCH_TEXT_FLUSH_DCACHE);
         if (ret) {
             pr_err("selinux_hide: exit: patch_text context_write err: %d\n", ret);
+            return ret;
         }
+        orig_context_write = NULL;
     }
     if (orig_access_write) {
-        ret = ksu_patch_text(access_write, &orig_access_write, sizeof(orig_access_write), KSU_PATCH_TEXT_FLUSH_DCACHE);
-        orig_access_write = NULL;
+        ret = ksu_patch_text(access_write, &orig_access_write, sizeof(orig_access_write),
+                             KSU_PATCH_TEXT_FLUSH_DCACHE);
         if (ret) {
             pr_err("selinux_hide: exit: patch_text access_write err: %d\n", ret);
+            return ret;
         }
+        orig_access_write = NULL;
     }
     if (sel_open_handle_status_slot && orig_sel_open_handle_status) {
         ret = ksu_patch_text(sel_open_handle_status_slot, &orig_sel_open_handle_status,
                              sizeof(orig_sel_open_handle_status), KSU_PATCH_TEXT_FLUSH_DCACHE);
-        orig_sel_open_handle_status = NULL;
         if (ret) {
             pr_err("selinux_hide: exit: patch_text sel_open_handle_status err: %d\n", ret);
+            return ret;
         }
+        orig_sel_open_handle_status = NULL;
     }
-    ksu_lsm_unhook(&selinux_setprocattr_hook);
+
+    /* The status-open callback is separate from the LSM table; wait for it too. */
+    ret = ksu_lsm_unhook(&selinux_inode_setxattr_hook);
+    if (ret)
+        return ret;
+
+    /* All feature-owned callbacks are now detached; release their module pins. */
+    ret = ksu_lsm_hook_release(&selinux_inode_setxattr_hook);
+    if (ret)
+        return ret;
+    return ksu_lsm_hook_release(&selinux_setprocattr_hook);
 }
 
-static void ksu_selinux_hide_disable()
+static int ksu_selinux_hide_disable()
 {
     pr_info("selinux_hide: exit selinux hide\n");
-    ksu_selinux_hide_unhook();
+    return ksu_selinux_hide_unhook();
 }
 
 static int selinux_hide_feature_get(u64 *value)
@@ -637,12 +680,19 @@ static int selinux_hide_feature_set(u64 value)
             ret = ksu_selinux_hide_enable();
             if (!ret) {
                 ksu_selinux_hide_running = true;
+            } else if (!ksu_selinux_hide_running) {
+                ksu_selinux_hide_enabled = false;
             }
         }
     } else {
         if (ksu_selinux_hide_running) {
-            ksu_selinux_hide_disable();
-            ksu_selinux_hide_running = false;
+            ret = ksu_selinux_hide_disable();
+            if (!ret) {
+                ksu_selinux_hide_running = false;
+            } else {
+                /* Keep the visible state enabled while any callback/pin remains. */
+                ksu_selinux_hide_enabled = true;
+            }
         }
     }
     mutex_unlock(&selinux_hide_mutex);
@@ -660,7 +710,7 @@ void ksu_selinux_hide_handle_second_stage()
 {
     initialize_fake_status();
     // https://github.com/torvalds/linux/blame/e8c2f9fdadee7cbc75134dc463c1e0d856d6e5c7/security/selinux/selinuxfs.c#L2014
-    if (fake_status) {
+    if (READ_ONCE(fake_status)) {
         static_key_disable(&fake_status_initialize_key.key);
     } else {
         pr_warn("selinux_hide: fake status need late initialization\n");
@@ -670,31 +720,50 @@ void ksu_selinux_hide_handle_second_stage()
 void ksu_selinux_hide_handle_post_fs_data()
 {
     static_key_disable(&fake_status_initialize_key.key);
-    if (!fake_status) {
+    if (!READ_ONCE(fake_status)) {
         pr_err("selinux_hide: fake status is not initialized after post-fs-data!\n");
     }
 }
 
-static void hook_selinux_status_open()
+static int hook_selinux_status_open(void)
 {
+    sel_open_handle_status_fn new_fn = my_sel_open_handle_status;
+    int ret;
+
     if (orig_sel_open_handle_status)
-        return;
+        return 0;
     if (!sel_open_handle_status_slot) {
         struct file_operations *ops = find_kernel_symbol_exact("sel_handle_status_ops");
+
         if (!ops) {
-            pr_err("selinux_hide: sel_handle_status_ops not found, fake status will not work\n");
-            return;
+            pr_err("selinux_hide: sel_handle_status_ops not found\n");
+            return -ENOENT;
         }
         sel_open_handle_status_slot = &ops->open;
     }
-    sel_open_handle_status_fn new_fn = my_sel_open_handle_status;
-    orig_sel_open_handle_status = *sel_open_handle_status_slot;
-    int ret = ksu_patch_text(sel_open_handle_status_slot, &new_fn, sizeof(new_fn), KSU_PATCH_TEXT_FLUSH_DCACHE);
-    if (ret) {
-        pr_err("selinux_hide: init: patch_text sel_open_handle_status err: %d\n", ret);
-        sel_open_handle_status_slot = NULL;
-        orig_sel_open_handle_status = NULL;
+
+    orig_sel_open_handle_status = READ_ONCE(*sel_open_handle_status_slot);
+    if (!orig_sel_open_handle_status) {
+        pr_err("selinux_hide: status-open original callback is NULL\n");
+        return -EINVAL;
     }
+
+    ret = ksu_patch_text(sel_open_handle_status_slot, &new_fn, sizeof(new_fn), KSU_PATCH_TEXT_FLUSH_DCACHE);
+    if (ret) {
+        /*
+         * A failed patch operation may still have published the replacement.
+         * Keep the original pointer and slot recorded so rollback can restore it.
+         */
+        if (READ_ONCE(*sel_open_handle_status_slot) == new_fn) {
+            pr_crit("selinux_hide: status-open patch reported failure after publishing callback; rollback required\n");
+            return -EFAULT;
+        }
+        orig_sel_open_handle_status = NULL;
+        pr_err("selinux_hide: init: patch_text sel_open_handle_status err: %d\n", ret);
+        return ret;
+    }
+
+    return 0;
 }
 
 void __init ksu_selinux_hide_init()
@@ -707,23 +776,35 @@ void __init ksu_selinux_hide_init()
     } else {
         static_key_enable(&fake_status_initialize_key.key);
     }
-    hook_selinux_status_open();
+
 }
 
 void __exit ksu_selinux_hide_exit()
 {
     mutex_lock(&selinux_hide_mutex);
     if (ksu_selinux_hide_running) {
-        ksu_selinux_hide_disable();
+        int ret = ksu_selinux_hide_disable();
+
+        if (ret) {
+            pr_crit("selinux_hide: teardown failed (%d); preserving state for safe module lifetime\n", ret);
+            mutex_unlock(&selinux_hide_mutex);
+            return;
+        }
         ksu_selinux_hide_running = false;
     }
     mutex_unlock(&selinux_hide_mutex);
     ksu_unregister_feature_handler(KSU_FEATURE_SELINUX_HIDE);
-    mutex_lock(&selinux_state.status_lock);
-    if (fake_status)
-        __free_page(fake_status);
-    fake_status = NULL;
-    mutex_unlock(&selinux_state.status_lock);
+
+    /*
+     * selinuxfs stores this page in file->private_data and may remap it into
+     * userspace. Those file descriptors and VMAs can outlive this module.
+     * There is no per-file/VMA reference tracking in this adapter, so freeing
+     * the page here would permit a use-after-free. Retain this single page for
+     * the remainder of the boot; reclaiming it requires explicit file and VMA
+     * lifetime tracking.
+     */
+    if (READ_ONCE(fake_status))
+        pr_info("selinux_hide: retaining fake status page for outstanding selinuxfs references\n");
 }
 
 void ksu_selinux_hide_drop_backup_if_unused()

@@ -119,34 +119,35 @@ jobs:
           echo "Certificate hash: $HASH"
 
   determine-version:
+    permissions:
+      actions: write
+      contents: read
     runs-on: ubuntu-latest
     outputs:
       version_code: ${{ steps.version.outputs.version_code }}
     steps:
       - name: Checkout
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eux
-          remote="https://git.zako.shirkneko.top:20004"
+          remote="https://github.com"
           mirror="/ci/repo-cache/${GITHUB_REPOSITORY}.git"
+          # The runner mounts /ci as root-owned; prepare writable shared cache
+          # and run-artifact directories before the unprivileged checkout.
+          sudo mkdir -p /ci/repo-cache "/ci/runs/${GITHUB_RUN_ID}"
+          sudo chown -R "$(id -u):$(id -g)" /ci/repo-cache
+          sudo chown "$(id -u):$(id -g)" "/ci/runs/${GITHUB_RUN_ID}"
           mkdir -p "$(dirname "$mirror")"
-          if [ ! -d "$mirror" ]; then
-            # The token must not appear in the trace of `set -x`.
-            set +x
-            git -c "http.${remote}/.extraHeader=Authorization: token ${TOKEN}" \
-              clone -q --mirror "${remote}/${GITHUB_REPOSITORY}.git" "$mirror"
-            set -x
-          elif command -v flock >/dev/null 2>&1; then
-            (
-              flock 9
-              git --git-dir="$mirror" fetch -q --prune origin \
-                "+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
-            ) 9>"${mirror}.lock"
+          # The host runner can reach GitHub. Seed the mirror for version calculation
+          # and export a Git bundle for isolated DDK containers.
+          if [ ! -d "$mirror" ] || ! git --git-dir="$mirror" rev-parse --is-bare-repository >/dev/null 2>&1; then
+            rm -rf "$mirror"
+            git clone -q --mirror "${remote}/${GITHUB_REPOSITORY}.git" "$mirror"
           else
+            git --git-dir="$mirror" remote set-url origin "${remote}/${GITHUB_REPOSITORY}.git"
             git --git-dir="$mirror" fetch -q --prune origin \
               "+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
           fi
+          git --git-dir="$mirror" fetch -q origin "${GITHUB_REF}:${GITHUB_REF}"
           git clone -q --shared --no-checkout "$mirror" .
           git checkout -q "${GITHUB_SHA}"
 
@@ -159,8 +160,26 @@ jobs:
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "KernelSU version code: $VERSION_CODE (main commits: $COMMIT_COUNT)"
 
+      - name: Create source bundle for isolated DDK jobs
+        run: |
+          set -eux
+          git update-ref "refs/heads/ci-source-${GITHUB_RUN_ID}" "${GITHUB_SHA}"
+          git bundle create "${RUNNER_TEMP}/veilsu-source.bundle" --all
+          git bundle verify "${RUNNER_TEMP}/veilsu-source.bundle"
+
+      - name: Upload source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: veilsu-source-${{ github.run_id }}
+          path: ${{ runner.temp }}/veilsu-source.bundle
+          if-no-files-found: error
+          retention-days: 1
+
   build-lkm:
     needs: [generate-key, determine-version]
+    permissions:
+      actions: write
+      contents: read
     uses: ./.github/workflows/build-lkm.yml
     with:
       expected_size: ${{ needs.generate-key.outputs.expected_size || '' }}
