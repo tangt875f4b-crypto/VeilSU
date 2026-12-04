@@ -57,6 +57,9 @@ The Kprobes dependency can be removed only when:
 - Confirm non-zero 6.12+ offsets are rejected without writing any slot.
 - Confirm a slot owned by another tracked descriptor is rejected with `-EBUSY`; a replacement already installed returns `-EALREADY`.
 - Confirm unhook refuses to overwrite a callback slot changed by another actor.
+- Confirm registration rejects a mismatch between `security_hook_list.hook` and `lsm_static_call.key->func` before changing either representation.
+- Confirm unhook rejects a mismatch between the installed replacement in the callback slot and `lsm_static_call.key->func`, retaining the module pin.
+- Confirm a successful `__static_call_update()` call is treated as a void kernel operation; do not claim that its API reports architecture text-patching failures.
 - Confirm `synchronize_rcu_tasks` is resolved before detaching; if unavailable, the callback remains installed and the module pin remains held.
 - Confirm the first grace period completes before feature-owned callback data is released.
 - Confirm module-reference release is deferred to a kthread and the second tasks-RCU grace period completes before `module_put_and_exit()`.
