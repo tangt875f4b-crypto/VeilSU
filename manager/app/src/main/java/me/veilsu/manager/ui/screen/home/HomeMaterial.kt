@@ -68,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -114,6 +115,10 @@ import java.io.File
 
 private val HeroShape = RoundedCornerShape(28.dp)
 private val TileShape = RoundedCornerShape(22.dp)
+
+// 封面底色：图标底色 (230, 215, 248) 附近的薰衣草色；封面不再放任何人物图。
+private val LavenderCoverEnd = Color(0xFFE6D7F8)
+private val LavenderCoverDeep = Color(0xFFD9C6F3)
 
 @Composable
 fun HomePagerMaterial(
@@ -406,8 +411,9 @@ private fun ActiveStatusCard(
     val contentColor = MaterialTheme.colorScheme.onPrimary
     val workingMode = state.workingModeLabel
 
-    // Keep user-selected artwork as the first choice, then fall back to the
-    // bundled VeilSU illustration so a clean install never shows an unskinned card.
+    // Keep user-selected artwork as the first choice. Without it the card no
+    // longer falls back to the bundled illustration (removed with the cover
+    // art); it paints a plain lavender gradient instead.
     val cardImagePainter = rememberAsyncImagePainter(
         model = ImageRequest.Builder(LocalContext.current)
             .data(
@@ -426,6 +432,10 @@ private fun ActiveStatusCard(
     val hasCardImage = hasCustomCover
     val showingDynamicMedia = dynamicCardPath != null || LocalDynamicWallpaperActive.current
     val dynamicBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+    // Plain lavender gradient for the card when no user artwork or dynamic
+    // card is set; the bundled illustration is gone, so the card no longer
+    // falls back to a character image.
+    val coverGradient = Brush.horizontalGradient(listOf(containerColor, LavenderCoverEnd))
     val hideCardDecoration = hasCardImage && state.hideHomeCardDecoration
     Box(
         modifier = Modifier
@@ -456,13 +466,18 @@ private fun ActiveStatusCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (dynamicCardPath == null && hasCustomCover) {
-                        Modifier.drawPainterCover(cardImagePainter)
-                    } else {
-                        Modifier
+                    when {
+                        dynamicCardPath == null && hasCustomCover -> {
+                            Modifier.drawPainterCover(cardImagePainter)
+                        }
+                        dynamicCardPath == null -> {
+                            // No character artwork: plain lavender gradient.
+                            Modifier.background(coverGradient)
+                        }
+                        else -> Modifier
                     }
                 ),
-            color = if (hasCardImage) Color.Transparent else containerColor,
+            color = if (hasCardImage || dynamicCardPath == null) Color.Transparent else containerColor,
             contentColor = contentColor,
             shape = HeroShape,
             onClick = onClick,
@@ -618,17 +633,18 @@ private fun InactiveStatusCard(
                         }
                     }
                 }
-                coil.compose.AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data("file:///android_asset/veilsu-cover.svg")
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                // The bundled illustration is gone: keep the right-hand panel
+                // as a plain lavender gradient so the card keeps its layout.
+                Box(
                     modifier = Modifier
                         .weight(0.9f)
                         .heightIn(min = 136.dp, max = 168.dp)
-                        .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)),
+                        .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(LavenderCoverEnd, LavenderCoverDeep)
+                            )
+                        )
                 )
             }
         }
