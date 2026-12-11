@@ -160,7 +160,30 @@ class SettingsViewModel(
     private var wallpaperGeneration = 0
 
     init {
+        migrateHomeCustomizations20261207()
         refresh()
+    }
+
+    // 2026-12-07 首页修复：把底栏和封面恢复到默认状态。
+    // 手机上现在的“日志”标签 / 图标和封面女主图，都是之前存在设置里的
+    // 自定义（自定义文本、底栏图标、主页封面图）。代码里的默认值一直是
+    // 超级用户 / 模块，改代码改不掉它们，只能在这里一次性清掉。
+    // 只清 page.superuser / page.modules 两项自定义文本、superuser / module
+    // 两项底栏图标和主页封面图；“我的”（page.settings）和其他自定义不动。
+    // 跑一次就记 flag，不重复执行；随后 refresh() 会把新值读进界面。
+    private fun migrateHomeCustomizations20261207() {
+        val prefs = ksuApp.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("home_fix_20261207_applied", false)) return
+        val texts = repo.customTexts.toMutableMap()
+        texts.remove("page.superuser")
+        texts.remove("page.modules")
+        repo.customTexts = texts
+        val icons = repo.bottomBarIcons.toMutableMap()
+        icons.remove("superuser")
+        icons.remove("module")
+        repo.bottomBarIcons = icons
+        repo.homeCardImagePath = ""
+        prefs.edit { putBoolean("home_fix_20261207_applied", true) }
     }
 
     fun refresh() {

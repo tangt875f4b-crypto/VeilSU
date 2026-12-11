@@ -141,6 +141,10 @@ data class HomeUiState(
      * unknown (null) = no tag. With no active kernel (no root) there is
      * no mode to show either.
      */
+    val statusVersionLabel: String
+        get() = listOfNotNull(ksuVersion?.toString(), kernelUAPIVersion?.toString())
+            .joinToString("-")
+
     val workingModeLabel: String
         get() = when {
             ksuVersion == null -> ""

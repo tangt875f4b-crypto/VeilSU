@@ -67,7 +67,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.veilsu.manager.R
-import me.veilsu.manager.ui.UiMode
 import me.veilsu.manager.ui.component.KsuIsValid
 import me.veilsu.manager.ui.component.material.ExpressiveScaffold
 import me.veilsu.manager.ui.component.material.IconTile
@@ -148,16 +147,6 @@ fun SettingPagerMaterial(
             SegmentedColumn(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
                 content = buildList {
-                    add {
-                        SegmentedDropdownItem(
-                            icon = Icons.Filled.DisplaySettings,
-                            title = customText(CustomTextKey.SETTING_UI_MODE),
-                            summary = stringResource(id = R.string.settings_ui_mode_summary),
-                            items = UiMode.entries.map { it.name },
-                            selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
-                            onItemSelected = actions.onSetUiModeIndex
-                        )
-                    }
                     add {
                         val languageSystemLabel = stringResource(id = R.string.settings_language_system)
                         val languageTags = remember { listOf(LocaleHelper.SYSTEM) + LocaleHelper.SUPPORTED_TAGS }

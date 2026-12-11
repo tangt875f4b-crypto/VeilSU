@@ -1,6 +1,8 @@
 package me.veilsu.manager.ui.screen.susfs.component.material
 
 import me.veilsu.manager.ui.theme.backgroundAwareColor
+import me.veilsu.manager.ui.component.material.PillButton
+import me.veilsu.manager.ui.component.material.PillTonalButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -23,20 +25,25 @@ fun BottomActionButtonsMaterial(
     enabled: Boolean = true
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
+        PillButton(
             onClick = onPrimaryClick,
             enabled = !isLoading && enabled,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text(primaryButtonText) }
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+            }
+            Text(primaryButtonText)
+        }
         if (secondaryButtonText != null && onSecondaryClick != null) {
-            FilledTonalButton(
+            PillTonalButton(
                 onClick = onSecondaryClick,
                 enabled = !isLoading && enabled,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = backgroundAwareColor(MaterialTheme.colorScheme.secondaryContainer),
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
             ) { Text(secondaryButtonText) }
         }
     }
@@ -49,7 +56,7 @@ fun ResetButtonMaterial(
     onClick: () -> Unit,
     enabled: Boolean = true
 ) {
-    FilledTonalButton(
+    PillTonalButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
